@@ -12,8 +12,8 @@ export class NotificationsPanel {
       .first();
   }
 
-  /** Opens the panel, prints the first `n` items (title and text), closes it. Asserts nothing about the items. */
-  async printFirst(n: number, who: string) {
+  /** Opens the panel, prints the first `n` items (title and text), closes it, returns their texts. Asserts nothing about the items. */
+  async printFirst(n: number, who: string): Promise<string[]> {
     await this.page.getByRole('button', { name: 'bell', exact: true }).click();
     await expect(this.panel).toBeVisible();
     const items = this.panel
@@ -29,5 +29,6 @@ export class NotificationsPanel {
       texts.forEach((t, i) => console.log(`  ${i + 1}. ${t.split('\n').map((s) => s.trim()).filter(Boolean).join(' | ')}`));
     }
     await this.page.keyboard.press('Escape');
+    return texts;
   }
 }

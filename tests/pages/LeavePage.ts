@@ -6,7 +6,10 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 /** Pick from an Ant Design Select: open it, then click the option text in the open list (its role=option copies are hidden). */
 async function choose(page: Page, box: Locator, label: string) {
   await box.click();
-  await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').getByText(label, { exact: true }).click();
+  const open = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
+  await open.getByText(label, { exact: true }).click();
+  // An open list covers the next field; fail here, not as a click timeout further on.
+  await expect(open, `dropdown list still open after choosing "${label}"`).toHaveCount(0);
 }
 
 /** /leave ("Leave Management"). Rows are only ever found by their exact reason text. */
@@ -59,7 +62,17 @@ export class LeavePage {
 
     await choose(this.page, dialog.getByRole('combobox', { name: 'Leave Type' }), 'Annual leave');
     await dialog.getByText('Half day', { exact: true }).click();
-    await choose(this.page, dialog.getByRole('combobox', { name: 'Half Day Period' }), 'Morning');
+    const period = dialog.getByRole('combobox', { name: 'Half Day Period' });
+    await choose(this.page, period, 'Morning');
+    // shortcut: the form row has no role; innermost div holding both the "Half Day Period" label and its combobox.
+    const periodText = await dialog
+      .locator('div')
+      .filter({ has: dialog.getByText('Half Day Period', { exact: true }) })
+      .filter({ has: period })
+      .last()
+      .innerText({ timeout: 2_000 })
+      .catch(() => '(could not read the Half Day Period field)');
+    console.log(`Half Day Period field shows: ${periodText.replace(/\s+/g, ' ').trim()}`);
 
     // Hold the element itself: once a date is picked, its "Select date" text is gone and a locator would lose it.
     const dateField = await dialog
