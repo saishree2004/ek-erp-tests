@@ -1,0 +1,72 @@
+import { test, expect } from '../fixtures';
+import { LeavePage } from '../pages/LeavePage';
+import { NotificationsPanel } from '../pages/NotificationsPanel';
+import { USERS, leaveDate, uniqueReason } from '../support/testData';
+
+// Setup by hand: Approval Flow's contract has NO manager, Engineering has NO head and Test has NO HR Admin role,
+// so the request should go to the Owner.
+test('Scenario E: nobody on the reporting line, Owner approves a half day of Annual leave', async ({ page, asUser }) => {
+  const reason = uniqueReason();
+  const day = leaveDate(6); // A = 0, BUG-001 = 1, B = 2, C = 3, D1 = 4, D2 = 5, E = 6
+  const { date } = day;
+  // Notifications show the leave date as YYYY-MM-DD.
+  const ymd = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const leave = new LeavePage(page);
+  const notifications = new NotificationsPanel(page);
+  console.log(`Leave date: ${day.display} (${ymd}), reason: ${reason}`);
+
+  let submitted = false;
+  let approved = false;
+  try {
+    await asUser(USERS.employee, 'requests a half day of Annual leave', async () => {
+      await leave.goto();
+      await leave.requireAnnualBalance();
+      submitted = true;
+      await leave.requestLeave(day, reason);
+      await expect(leave.row(reason)).toContainText('Pending');
+    });
+
+    // Print only. With no team, the tab may be gone: report that as "tab not found", never as "cannot see".
+    // Test is left out: Test has no role, lands on /onboarding.
+    for (const user of [USERS.supervisor, USERS.head]) {
+      await asUser(user, 'looks for the request on Team Requests', async () => {
+        try {
+          await leave.peek(reason, user.name, 'Team Requests');
+        } catch (err) {
+          if (!String(err).includes('tab not found')) throw err;
+          console.log(`${user.name}: Team Requests: tab not found`);
+        }
+        await notifications.printFirst(3, user.name);
+      });
+    }
+
+    await asUser(USERS.owner, 'finds the request and approves it on All Requests', async () => {
+      const texts = await notifications.printFirst(3, USERS.owner.name);
+      if (!texts.some((t) => t.includes(ymd))) throw new Error(`None of the Owner's first 3 notifications mentions ${ymd}`);
+      const buttons = await leave.peek(reason, USERS.owner.name, 'All Requests');
+      if (!buttons) throw new Error(`Owner cannot find ${reason} on All Requests`);
+      if (!buttons.includes('Approve')) throw new Error(`Owner has no Approve for ${reason} on All Requests`);
+      await leave.goto();
+      await leave.tab('All Requests');
+      await leave.search(reason);
+      await leave.approve(reason);
+      approved = true;
+    });
+
+    await asUser(USERS.employee, 'sees the request approved', async () => {
+      await leave.goto();
+      await expect(leave.row(reason)).toContainText(/approved/i);
+      console.log(`Employee: row: ${(await leave.row(reason).first().innerText()).replace(/\s+/g, ' ')}`);
+      console.log(`Annual leave balance after approval: ${await leave.annualBalance()} days`);
+      await notifications.printFirst(3, 'Approval Flow');
+    });
+  } catch (err) {
+    // Approved leave cannot be cancelled, so cleanup only runs when the test failed before approval.
+    if (submitted && !approved) {
+      await asUser(USERS.employee, 'cleanup: cancels its own pending request', () => leave.cancelOwn(reason)).catch(
+        (cleanupErr) => console.log(`Cleanup failed, request may be left: ${reason}\n${cleanupErr}`),
+      );
+    }
+    throw err;
+  }
+});

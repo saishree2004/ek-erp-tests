@@ -64,15 +64,6 @@ export class LeavePage {
     await dialog.getByText('Half day', { exact: true }).click();
     const period = dialog.getByRole('combobox', { name: 'Half Day Period' });
     await choose(this.page, period, 'Morning');
-    // shortcut: the form row has no role; innermost div holding both the "Half Day Period" label and its combobox.
-    const periodText = await dialog
-      .locator('div')
-      .filter({ has: dialog.getByText('Half Day Period', { exact: true }) })
-      .filter({ has: period })
-      .last()
-      .innerText({ timeout: 2_000 })
-      .catch(() => '(could not read the Half Day Period field)');
-    console.log(`Half Day Period field shows: ${periodText.replace(/\s+/g, ' ').trim()}`);
 
     // Hold the element itself: once a date is picked, its "Select date" text is gone and a locator would lose it.
     const dateField = await dialog
