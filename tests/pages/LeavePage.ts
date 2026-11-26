@@ -42,7 +42,8 @@ export class LeavePage {
     return Number(match[1]);
   }
 
-  async requireAnnualBalance(min = 1.0) {
+  /** 1.5 by default, so at least 1.0 is left after a half day is approved. */
+  async requireAnnualBalance(min = 1.5) {
     const balance = await this.annualBalance();
     console.log(`Annual leave balance: ${balance} days`);
     if (balance < min) {
@@ -76,7 +77,17 @@ export class LeavePage {
 
     await dialog.getByPlaceholder('Enter reason for leave (optional)').fill(reason);
     await dialog.getByRole('button', { name: 'Submit Request', exact: true }).click();
-    await expect(this.page.getByText('Leave request created successfully').first()).toBeVisible();
+    const ok = this.page.getByText('Leave request created successfully').first();
+    // shortcut: error shapes are Ant Design's message, notification and form validation; widen if a failure prints "(none found)".
+    const problem = this.page
+      .locator('.ant-message-error, .ant-notification-notice-error')
+      .or(dialog.locator('.ant-form-item-explain-error'));
+    // Wait for success or an error together, so a short-lived error message is read before it disappears.
+    await expect(ok.or(problem).first()).toBeVisible().catch(() => {});
+    if (await ok.isVisible()) return;
+    const texts = (await problem.allInnerTexts()).map((t) => t.trim()).filter(Boolean);
+    console.log(`Submit failed, error/validation text: ${texts.join(' | ') || '(none found)'}`);
+    throw new Error(`No "Leave request created successfully" after Submit Request: ${texts.join(' | ') || '(no error text found)'}`);
   }
 
   /** Calendar is open. Clicks the next arrow until the target month and year show, then the day. Never touches BS or the dropdowns. */
@@ -123,18 +134,25 @@ export class LeavePage {
       .toBeGreaterThanOrEqual(3);
   }
 
-  /** Team Requests search by reason must find nothing. A missing tab also counts as "cannot see". */
-  async expectNotInTeamRequests(reason: string, who: string) {
+  /** Print only: opens the tab, searches the reason, reports the row and its buttons. Clicks nothing except the tab. */
+  async peek(reason: string, who: string, tabName: 'Team Requests' | 'All Requests'): Promise<boolean> {
     await this.goto();
-    await this.page.getByRole('tab').first().waitFor().catch(() => {});
-    const teamTab = this.page.getByRole('tab', { name: 'Team Requests' });
-    if ((await teamTab.count()) === 0) {
-      console.log(`${who}: no Team Requests tab, counts as cannot see`);
-      return;
-    }
-    await teamTab.click();
+    // Tabs render after their data loads; a tab still missing after the expect timeout is a failure, never "cannot see".
+    const tab = this.page.getByRole('tab', { name: tabName });
+    await expect(tab, `${tabName} tab not found for ${who}`).toBeVisible();
+    await tab.click();
     await this.search(reason);
-    await this.expectNoRow(reason);
+    const row = this.row(reason);
+    // shortcut: 5 s wait, so "not visible" is a print, not a proof of absence; use expectNoRow when asserting.
+    await row.first().waitFor({ timeout: 5_000 }).catch(() => {});
+    const n = await row.count();
+    if (n === 0) {
+      console.log(`${who}: ${tabName}: row not visible`);
+      return false;
+    }
+    const buttons = (await row.first().getByRole('button').allInnerTexts()).map((b) => b.trim()).filter(Boolean);
+    console.log(`${who}: ${tabName}: ${n} row(s), buttons: ${buttons.join(' | ') || '(none)'}`);
+    return true;
   }
 
   async approve(reason: string) {

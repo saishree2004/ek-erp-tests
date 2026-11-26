@@ -15,7 +15,7 @@ test('Scenario B: Supervisor rejects a half day of Annual leave', async ({ page,
   try {
     await asUser(USERS.employee, 'requests a half day of Annual leave', async () => {
       await leave.goto();
-      await leave.requireAnnualBalance(1.0);
+      await leave.requireAnnualBalance();
       submitted = true;
       await leave.requestLeave(day, reason);
       await expect(leave.row(reason)).toContainText('Pending');

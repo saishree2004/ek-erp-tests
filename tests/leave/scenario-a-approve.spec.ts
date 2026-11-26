@@ -15,7 +15,7 @@ test('Scenario A: Supervisor approves a half day of Annual leave', async ({ page
   try {
     await asUser(USERS.employee, 'requests a half day of Annual leave', async () => {
       await leave.goto();
-      await leave.requireAnnualBalance(1.0);
+      await leave.requireAnnualBalance();
       submitted = true;
       await leave.requestLeave(day, reason);
       await expect(leave.row(reason)).toContainText('Pending');
@@ -51,8 +51,9 @@ test('Scenario A: Supervisor approves a half day of Annual leave', async ({ page
       }
     });
 
-    await asUser(USERS.hrAdmin, 'cannot find the request', async () => {
-      await leave.expectNotInTeamRequests(reason, USERS.hrAdmin.name);
+    // Print only for now: HR admin's view is under All Requests, like the Owner's.
+    await asUser(USERS.hrAdmin, 'looks for the request on All Requests', async () => {
+      await leave.peek(reason, USERS.hrAdmin.name, 'All Requests');
     });
 
     await asUser(USERS.supervisor, 'approves the request', async () => {
