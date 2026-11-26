@@ -46,22 +46,25 @@ Employee applies -> Supervisor
   -> if Supervisor not available: Department Head
   -> if both not available: HR Admin
   -> if none available: Admin/Owner
+Any approver with "Refer to HR" can also hand the decision to HR (Scenario D1).
 
 "Not available" means: <how the ERP decides, e.g. inactive / out of office / delegate. Avoid "on approved leave", which is circular>
-- Scenario C setup (by hand, 26 Nov 2026): Approval Flow's contract has NO manager (Supervisor removed). The request then goes to the Dept Head.
-- Restore after Scenario C: set the manager on Approval Flow's contract back to Supervisor, by hand. Do not run Scenario A or B until this is done.
+- Scenario C and D1 setup (by hand, 26 Nov 2026): Approval Flow's contract has NO manager (Supervisor removed). The request then goes to the Dept Head.
+- Restore after Scenarios C and D1: set the manager on Approval Flow's contract back to Supervisor, by hand. Do not run Scenario A or B until this is done.
 How the test sets someone unavailable for D and E: <steps>
 How the test restores them afterward: <steps>
 
 ## Visibility rule
 A leave request goes to the current responsible approver, who gets the "New Leave Request" notification.
-By design, the Admin/Owner and the HR Admin see every request under All Requests, with Approve and Reject, and get NO notification when another approver exists.
+By design, the Admin/Owner and the HR Admin see every request under All Requests, with Approve and Reject while it is pending, and get NO "New Leave Request" notification when another approver exists.
 By design, the Department Head sees their department's (Engineering's) requests in Team Requests, with Approve, Reject and Refer to HR.
+After "Refer to HR", the HR Admin gets "Leave Request Referred to HR". The Owner gets it too (BUG-002, see Known issues).
 
 | Scenario | Responsible approver | Also sees it | Must NOT see it |
 |---|---|---|---|
 | A/B. Supervisor available | Supervisor | Admin/Owner, HR Admin (All Requests), Dept Head | (none) |
 | C. No manager on the contract | Dept Head | Admin/Owner, HR Admin (All Requests) | Supervisor |
+| D1. No manager, Head refers to HR | HR Admin (All Requests, not Team Requests) | Admin/Owner (All Requests), Dept Head (Team Requests, "Pending With HR", no buttons) | Supervisor (not checked in D1) |
 | D. Supervisor + Dept Head unavailable | HR Admin | Admin/Owner | Supervisor, Dept Head |
 | E. None of them available | Admin/Owner | HR Admin (All Requests) | Supervisor, Dept Head |
 
@@ -71,9 +74,11 @@ Automated run of Scenario A (26 Nov 2026, passed): Supervisor found and approved
 
 Automated run of Scenario C (26 Nov 2026, passed): with no manager on the contract, Head got "New Leave Request", saw the request Pending in Team Requests with Approve, Reject and Refer to HR, and approved it (AT-261126080836, Dec 9, 2026, status "Approved by Head"). Supervisor did not see it on Team Requests. HR Admin (Test) and Owner saw it under All Requests with Approve and Reject, and got no notification (peek-only run AT-261126082803, Dec 10, cancelled). The employee got "Leave Request Approved".
 
+Automated run of Scenario D1 (26 Nov 2026, passed): with no manager on the contract, Head clicked "Refer to HR" and confirmed the "Refer to HR" dialog with the note left empty. No success message was seen. Head's row then showed "Pending With HR" with no buttons. HR Admin (Test) got "Leave Request Referred to HR" ("Head referred Employee's Annual leave leave request (2026-12-10 to 2026-12-10) to HR for a decision."), saw the request under All Requests with Approve and Reject (not on Team Requests) and approved it (AT-261126105129, Dec 10, 2026). The employee saw "Approved by Test" and got "Leave Request Approved". The Owner also got the "Referred to HR" notification (BUG-002) and, after approval, saw "Cancel leave" on the row (open question).
+
 ## Pages and UI labels (confirmed from a manual run)
 - Leave page: /leave, titled "Leave Management". Reach it from the sidebar (Me > My Leave) or the dashboard Quick Action "Request Leave".
-- The Leave page has tabs "My Requests" and "Team Requests" (/leave?tab=team). Approvers act on the Team Requests tab. For the Owner, the tabs are "All Requests", "Team Requests" and "Manage Quotas". The HR Admin also has "All Requests". Tabs render after their data loads, so wait for the tab; a missing tab is a test failure, never "cannot see".
+- The Leave page has tabs "My Requests" and "Team Requests" (/leave?tab=team). Approvers act on the Team Requests tab. For the Owner, the tabs are "All Requests", "Team Requests" and "Manage Quotas". The HR Admin also has "All Requests" and acts there. Tabs render after their data loads, so wait for the tab; a missing tab is a test failure, never "cannot see".
 - Stat cards (Pending Requests, Approved This Month, Rejected) and Leave Balances cards include older requests. Never use them to decide anything.
 - Leave types: Annual leave, Sick Leave, Unpaid leave.
 - "+ Request Leave" button (top right of the Leave page) opens a dialog titled "Request Leave".
@@ -87,36 +92,40 @@ Automated run of Scenario C (26 Nov 2026, passed): with no manager on the contra
 - A half day in the Morning shows as "0.5 (AM)" in the Duration column. The Reason column truncates long text.
 - Actions on a Pending row: "Approve", "Reject", "Refer to HR".
 - Reject opens a dialog "Reject leave request" with an optional "Reason (optional)" box and buttons "Cancel" and "Reject". The employee sees that reason in their email and notification. Tests leave it empty.
-- Status badges: "Pending", "Approved", "Cancelled", and "Approved" or "Rejected" with "by Supervisor" or "by Head" shown below it.
+- Refer to HR opens a dialog "Refer to HR" with the body "HR will be notified and will approve or reject this request. You will no longer decide it.", an optional "Note for HR (optional)" box and buttons "Cancel" and "Refer to HR". Tests leave the note empty and click "Refer to HR" only when this exact dialog appears.
+- Status badges: "Pending", "Pending With HR" (after Refer to HR), "Approved", "Cancelled", and "Approved" or "Rejected" with the approver below it ("by Supervisor", "by Head", "by Test").
 - Employee can cancel a request before anyone approves it, with the "Cancel" action on the row in My Requests. It opens a dialog "Cancel Leave Request" with buttons "Cancel" and "Yes, Cancel". After "Yes, Cancel" the toast says "Leave request cancelled" and the row status becomes "Cancelled".
 - Approvals page (/approvals?tab=inbox) has tabs "Inbox" and "My requests". Empty message: "Nothing is waiting on you." KNOWN BUG BUG-001: the Supervisor's Inbox stayed empty while a request was waiting. Do not rely on the Approvals page to find or action requests.
 - Notifications: bell icon with an unread badge. The panel has the title "Notifications", a "Mark all read" link and a "View all notifications" link. Items look like "New Leave Request" / "Employee has submitted a Annual leave leave req..." with a time such as "a few seconds ago". Older notifications of the same kind exist, so compare counts or timestamps. Never click "Mark all read".
 - The employee gets a notification after approve: "Leave Request Approved" / "Your Annual leave request from <date> to <date> has been approved." After reject: "Leave Request Rejected" / "Your leave request has been rejected." (seen in older notifications).
+- After Refer to HR: "Leave Request Referred to HR" / "<approver> referred Employee's Annual leave leave request (<date> to <date>) to HR for a decision."
 - Weekends / holidays counted? <check>
 
-## Confirmed UI facts (automated Scenarios A, B and C, 26 Nov 2026)
+## Confirmed UI facts (automated Scenarios A, B, C and D1, 26 Nov 2026)
 - Login: /auth/login, "Email & Password" tab, placeholders "name@company.com" and "Enter your password", button "Sign In". Success lands on /platform.
 - Exit from impersonation lands on /platform or /auth/select-tenant.
 - Department "Engineering": head = Head; members Approval Flow (employee record named "Employee"), Supervisor, Head.
-- Owner: /leave is "Leave Management" with tabs All Requests, Team Requests, Manage Quotas. Sees the request under All Requests with Approve and Reject. Gets NO notification when another approver exists.
-- HR Admin (Test): BY DESIGN sees the request under All Requests with Approve and Reject, like the Owner, and gets NO notification when another approver exists (confirmed in C).
-- Head: BY DESIGN sees Engineering's requests in Team Requests and can Approve, Reject and Refer to HR. With no manager on the contract, Head gets "New Leave Request" and approves.
+- Owner: /leave is "Leave Management" with tabs All Requests, Team Requests, Manage Quotas. Sees the request under All Requests with Approve and Reject while pending. Gets NO "New Leave Request" notification when another approver exists. After an HR approval, the Owner's row shows "Cancel leave".
+- HR Admin (Test): BY DESIGN sees the request under All Requests with Approve and Reject, like the Owner, and gets NO "New Leave Request" notification when another approver exists (confirmed in C). A referred request is on All Requests, not Team Requests (confirmed in D1).
+- Head: BY DESIGN sees Engineering's requests in Team Requests and can Approve, Reject and Refer to HR. With no manager on the contract, Head gets "New Leave Request" and approves or refers. After referral, Head's row shows "Pending With HR" with no buttons.
 - Request Leave dialog: "+ Request Leave" button. Half day adds a required "Half Day Period" (Morning / Afternoon) and one "Date" field.
 - Date picker: "BS" toggle (never click), "Anno Domini" label, next arrow named "right", day buttons named like "December 3, 2026".
 - Request list: a Morning half day shows "0.5 (AM)". The Reason column truncates long text.
-- Statuses: Pending, Approved, Cancelled, "Approved by Supervisor", "Approved by Head", "Rejected by Supervisor".
+- Statuses: Pending, Pending With HR, Approved, Cancelled, "Approved by Supervisor", "Approved by Head", "Approved by Test", "Rejected by Supervisor".
 - Cancel: dialog "Cancel Leave Request" with "Cancel" and "Yes, Cancel". Toast "Leave request cancelled". Cancelled requests did not reduce the balance.
 - Reject: dialog "Reject leave request" with an optional "Reason (optional)" box and buttons "Cancel" and "Reject". Tests leave the reason empty.
-- Notifications: the responsible approver (Supervisor in A/B, Head in C) gets "New Leave Request". The employee gets "Leave Request Approved ... has been approved".
+- Refer to HR: dialog "Refer to HR" with an optional "Note for HR (optional)" box and buttons "Cancel" and "Refer to HR". No success message was seen after confirming. Tests leave the note empty.
+- Notifications: the responsible approver (Supervisor in A/B, Head in C and D1) gets "New Leave Request". After referral, HR Admin (and the Owner, BUG-002) get "Leave Request Referred to HR". The employee gets "Leave Request Approved ... has been approved".
 
 ## Leave balances
 - Balance shown = Earned - Used - Pending. Balances are accrual based. The card also shows "N pending" when requests are pending.
-- Approval Flow, as of 26 Nov 2026 after Scenario C: Annual leave 2.2 days left (Used 2, Earned 4.2, Alloc 50).
+- Approval Flow, as of 26 Nov 2026 after Scenario D1: Annual leave 1.7 days left (Used 2.5, Earned 4.2, Alloc 50).
 - 25 Nov 2026: Annual leave was 3.2 days when nothing was pending (Earned 4.2, Alloc 50, Used 1). It showed 2.2 left with 1 pending full-day request. Sick Leave 0.7, Unpaid leave 0.7.
-- 26 Nov 2026: two half days of Annual leave were approved by automated runs: Scenario A (AT-261126063915, Dec 3, 2026) and Scenario C (AT-261126080836, Dec 9, 2026).
+- 26 Nov 2026: three half days of Annual leave were approved by automated runs: Scenario A (AT-261126063915, Dec 3, 2026), Scenario C (AT-261126080836, Dec 9, 2026) and Scenario D1 (AT-261126105129, Dec 10, 2026).
 - Use Annual leave with Duration "Half day" (0.5) for approve scenarios, to save balance. Full day is fine for reject and cancel runs.
 - Balance floor: tests read the balance first and stop with a clear message if it is under 1.5 days, so at least 1.0 is left after a half day is approved.
-- Approved leave cannot be cancelled and uses up balance, so keep approve runs few. Cancelled requests did not reduce the balance (3.2 before each of several cancelled runs). A rejected request does NOT reduce the balance (2.7 before and after the Scenario B rejection, 26 Nov 2026).
+- At 1.7 days, one more approved run is allowed (it leaves 1.2). After that run, the balance needs a top-up before the next approve run.
+- Approved leave cannot be cancelled by the employee and uses up balance, so keep approve runs few. Cancelled requests did not reduce the balance (3.2 before each of several cancelled runs). A rejected request does NOT reduce the balance (2.7 before and after the Scenario B rejection, 26 Nov 2026).
 - Someone must top up the employee's balance by hand when it runs low: <how>
 
 ## What every scenario must verify
@@ -125,15 +134,16 @@ Automated run of Scenario C (26 Nov 2026, passed): with no manager on the contra
 3. The responsible approver finds the request on Leave > Team Requests by searching the unique reason.
 4. Known bug check: the request should also be in the approver's Approvals Inbox. Put this in a SEPARATE test marked as an expected failure (test.fail) with the note BUG-001, so it does not block the rest.
 5. Roles in the "Must NOT see it" column get no notification and cannot find the request (search by the unique reason).
-6. The approver clicks Approve, or Reject and then "Reject" in the "Reject leave request" dialog with the optional reason left empty.
+6. The approver clicks Approve; or Reject and then "Reject" in the "Reject leave request" dialog with the optional reason left empty; or Refer to HR and then "Refer to HR" in the "Refer to HR" dialog with the optional note left empty.
 7. The employee gets a notification: "Leave Request Approved" / "Your Annual leave request from <date> to <date> has been approved." (approve), "Leave Request Rejected" (reject).
-8. The employee's request status updates to "Approved" or "Rejected" (with "by Supervisor" or "by Head").
+8. The employee's request status updates to "Approved" or "Rejected" (with "by Supervisor", "by Head" or "by Test").
 9. After the decision, the request is no longer Pending. Whether it also disappears for the Admin/Owner: <check>
 
 ## Scenarios (build and stabilise in this order)
 A. Supervisor available -> approve (automated, passed 26 Nov 2026)
 B. Supervisor available -> reject (automated, passed 26 Nov 2026)
 C. No manager on the contract -> Dept Head approves (automated, passed 26 Nov 2026)
+D1. No manager on the contract -> Head refers to HR -> HR Admin approves (automated, passed 26 Nov 2026)
 D. Supervisor and Dept Head unavailable -> HR Admin
 E. None of them available -> Admin/Owner
 Scenario E: is the Admin/Owner notified once or twice? <to be confirmed>
@@ -144,18 +154,23 @@ Scenario E: is the Admin/Owner notified once or twice? <to be confirmed>
 - How "not available" works for D and E, and how the test sets and restores it.
 - Balance top-up: who tops up the employee's balance, and how.
 - The error text shown when a request overlaps an Approved one.
+- Owner sees "Cancel leave" on an Approved request (D1). Is an admin allowed to cancel approved leave? Asking the lead. Tests never click it.
+- Can the employee cancel a "Pending With HR" request? Cleanup prints the row when it is not plain "Pending", so a left request shows in the output.
+- Is the "Note for HR" text shown to HR or the employee anywhere?
 
 ## Test rules
 - Use a unique reason per run, e.g. "Auto test <timestamp>", and find the request by that text.
-- Use a future weekday, moved forward each run, so a leftover request cannot block the next one. Date offsets per scenario: A = 0, BUG-001 = 1, B = 2, C = 3. Shift all of them with LEAVE_DAY_OFFSET when a date is already taken.
+- Use a future weekday, moved forward each run, so a leftover request cannot block the next one. Date offsets per scenario: A = 0, BUG-001 = 1, B = 2, C = 3, D1 = 4. Shift all of them with LEAVE_DAY_OFFSET when a date is already taken.
 - Scenario C opt-in peek-only mode: C_PEEK_ONLY=1 stops after the four visibility checks and cancels the request, so no balance is spent. Default is a full run with Head approving.
 - Clean up after each run: cancel the test's own request if it is still pending, and restore any "unavailable" status.
 - Use getByRole / getByLabel locators, page objects, and no fixed waits.
 - For checks that something is absent, wait a few seconds first (expect.poll) so a slow notification cannot cause a false pass.
+- Any dialog other than the known ones (Cancel Leave Request, Reject leave request, Refer to HR): screenshot, print its title, fields and buttons, click nothing, stop.
 - Save traces and screenshots on failure.
 
 ## Known issues
 - BUG-001: Supervisor's Approvals Inbox is empty although a New Leave Request notification and a pending request exist. See the bug report doc "EK ERP leave approval - bug reports".
+- BUG-002: the Owner gets a "Leave Request Referred to HR" notification although people are on the reporting line (seen in D1, 26 Nov 2026, and in older referrals). Bug, being logged.
 - Not yet logged: Head's "Pending Requests" stat card shows 0 while Head's Team Requests tab lists a Pending row.
 - Not yet logged: in Scenario C, Head's Approvals Inbox is empty ("Nothing is waiting on you.") while Head got the New Leave Request notification and the request is Pending in Head's Team Requests.
 

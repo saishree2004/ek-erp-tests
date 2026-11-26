@@ -134,8 +134,8 @@ export class LeavePage {
       .toBeGreaterThanOrEqual(3);
   }
 
-  /** Print only: opens the tab, searches the reason, reports the row and its buttons. Clicks nothing except the tab. */
-  async peek(reason: string, who: string, tabName: 'Team Requests' | 'All Requests'): Promise<boolean> {
+  /** Print only: opens the tab, searches the reason, reports the row and its buttons. Clicks nothing except the tab. Returns the buttons, or null when no row shows. */
+  async peek(reason: string, who: string, tabName: 'Team Requests' | 'All Requests'): Promise<string[] | null> {
     await this.goto();
     // Tabs render after their data loads; a tab still missing after the expect timeout is a failure, never "cannot see".
     const tab = this.page.getByRole('tab', { name: tabName });
@@ -148,11 +148,69 @@ export class LeavePage {
     const n = await row.count();
     if (n === 0) {
       console.log(`${who}: ${tabName}: row not visible`);
-      return false;
+      return null;
     }
     const buttons = (await row.first().getByRole('button').allInnerTexts()).map((b) => b.trim()).filter(Boolean);
     console.log(`${who}: ${tabName}: ${n} row(s), buttons: ${buttons.join(' | ') || '(none)'}`);
-    return true;
+    return buttons;
+  }
+
+  /** Clicks "Refer to HR" on the test's own row. Any dialog: screenshot, print title, fields and buttons, click nothing, stop. */
+  async referToHr(reason: string) {
+    const row = await this.expectOneRow(reason);
+    const before = await row.innerText();
+    await row.getByRole('button', { name: 'Refer to HR' }).click();
+    const dialog = this.page.getByRole('dialog').or(this.page.getByRole('alertdialog'));
+    const message = this.page.locator('.ant-message-notice, .ant-notification-notice');
+    // shortcut: 5 s for a dialog, a message or the row changing; the status printed afterwards shows what really happened.
+    await expect
+      .poll(
+        async () =>
+          (await dialog.first().isVisible())
+            ? 'dialog'
+            : (await message.first().isVisible())
+              ? 'message'
+              : (await row.count()) === 0 || (await row.first().innerText({ timeout: 1_000 }).catch(() => '')) !== before
+                ? 'changed'
+                : 'waiting',
+        { timeout: 5_000 },
+      )
+      .not.toBe('waiting')
+      .catch(() => {});
+    if (await dialog.first().isVisible()) {
+      const d = dialog.first();
+      const title =
+        (await d.locator('.ant-modal-title').first().innerText().catch(() => '')) || (await d.getAttribute('aria-label')) || '(no title)';
+      const body = (await d.innerText()).replace(/\s+/g, ' ');
+      // Labels plus every text box as placeholder="value", so an unlabelled box is still reported.
+      const fields = [
+        ...(await d.locator('label').allInnerTexts()).map((t) => t.trim()).filter(Boolean),
+        ...(await d.getByRole('textbox').evaluateAll((els) =>
+          els.map((e) => {
+            const box = e as HTMLInputElement | HTMLTextAreaElement;
+            return `${box.placeholder || box.getAttribute('aria-label') || '(textbox)'}=${JSON.stringify(box.value)}`;
+          }),
+        )),
+      ];
+      const buttons = (await d.getByRole('button').allInnerTexts()).map((b) => b.trim()).filter(Boolean);
+      console.log(`Refer to HR dialog: "${title}", fields: ${fields.join(' | ') || '(none)'}, buttons: ${buttons.join(' | ')}`);
+      // Only the known confirm: exact title and body, one empty optional note, Cancel and Refer to HR. Anything else stops.
+      const known =
+        title === 'Refer to HR' &&
+        body.includes('HR will be notified and will approve or reject this request. You will no longer decide it.') &&
+        fields.length === 1 &&
+        fields[0] === 'Note for HR (optional)=""' &&
+        buttons.join('|') === 'Cancel|Refer to HR';
+      if (!known) {
+        await test.info().attach('refer-dialog', { body: await this.page.screenshot(), contentType: 'image/png' });
+        throw new Error(`Unknown dialog after Refer to HR, clicked nothing: "${title}"`);
+      }
+      await d.getByRole('button', { name: 'Refer to HR', exact: true }).click();
+      await expect(d).toBeHidden();
+      await message.first().waitFor({ timeout: 5_000 }).catch(() => {});
+    }
+    const texts = (await message.allInnerTexts()).map((t) => t.trim()).filter(Boolean);
+    console.log(`Clicked Refer to HR: ${reason}, message: ${texts.join(' | ') || '(none seen)'}`);
   }
 
   async approve(reason: string) {
@@ -204,7 +262,10 @@ export class LeavePage {
     const count = await row.count();
     if (count === 0) return;
     if (count > 1) throw new Error(`${count} rows match ${reason}, not cancelling any of them`);
-    if (!(await row.getByText('Pending', { exact: true }).isVisible())) return;
+    if (!(await row.getByText('Pending', { exact: true }).isVisible())) {
+      console.log(`Not cancelled (not Pending): ${(await row.innerText()).replace(/\s+/g, ' ')}`);
+      return;
+    }
 
     await row.getByRole('button', { name: 'Cancel' }).or(row.getByRole('link', { name: 'Cancel' })).click();
     const dialog = this.page.getByRole('dialog').or(this.page.getByRole('alertdialog'));
