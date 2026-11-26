@@ -1,0 +1,48 @@
+import { test, expect } from '../fixtures';
+import { LeavePage } from '../pages/LeavePage';
+import { NotificationsPanel } from '../pages/NotificationsPanel';
+import { USERS, leaveDate, uniqueReason } from '../support/testData';
+
+test('Scenario B: Supervisor rejects a half day of Annual leave', async ({ page, asUser }) => {
+  const reason = uniqueReason();
+  const day = leaveDate(2); // A = 0, BUG-001 = 1, B = 2, so they never share a date on the same day
+  const leave = new LeavePage(page);
+  const notifications = new NotificationsPanel(page);
+  console.log(`Leave date: ${day.display}, reason: ${reason}`);
+
+  let submitted = false;
+  let rejected = false;
+  try {
+    await asUser(USERS.employee, 'requests a half day of Annual leave', async () => {
+      await leave.goto();
+      await leave.requireAnnualBalance(1.0);
+      submitted = true;
+      await leave.requestLeave(day, reason);
+      await expect(leave.row(reason)).toContainText('Pending');
+    });
+
+    await asUser(USERS.supervisor, 'rejects the request', async () => {
+      await leave.gotoTeamRequests();
+      await leave.search(reason);
+      await expect(await leave.expectOneRow(reason)).toContainText('Pending');
+      await leave.reject(reason);
+      rejected = true;
+    });
+
+    await asUser(USERS.employee, 'sees the request rejected', async () => {
+      await leave.goto();
+      // "by Supervisor" sits on its own line, so the text may run together.
+      await expect(leave.row(reason)).toContainText(/Rejected\s*by Supervisor/);
+      console.log(`Annual leave balance after rejection: ${await leave.annualBalance()} days`);
+      await notifications.printFirst(3, 'Approval Flow');
+    });
+  } catch (err) {
+    // A rejected request needs no cleanup; only a still-Pending one is cancelled.
+    if (submitted && !rejected) {
+      await asUser(USERS.employee, 'cleanup: cancels its own pending request', () => leave.cancelOwn(reason)).catch(
+        (cleanupErr) => console.log(`Cleanup failed, request may be left: ${reason}\n${cleanupErr}`),
+      );
+    }
+    throw err;
+  }
+});

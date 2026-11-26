@@ -26,17 +26,18 @@ export class LeavePage {
     await this.page.getByRole('tab', { name }).click();
   }
 
-  /** The "left" figure on the Annual leave balance card. */
+  /** The big "N days left" figure on the card whose badge is exactly "Annual leave". */
   async annualBalance(): Promise<number> {
-    // shortcut: the balance card has no role, so find the innermost div holding "Annual leave" and "left". Use a role once codegen shows one.
+    // shortcut: the card has no role. Innermost div with the exact badge and "days left" that holds no other card.
     const card = this.page
       .locator('div')
       .filter({ has: this.page.getByText('Annual leave', { exact: true }) })
-      .filter({ hasText: /left|remaining|available/i })
+      .filter({ hasText: 'days left' })
+      .filter({ hasNotText: /Sick Leave|Unpaid leave/ })
       .last();
     await expect(card).toBeVisible();
     const text = await card.innerText();
-    const match = text.match(/(\d+(?:\.\d+)?)\s*(?:days?\s*)?(?:left|remaining|available)/i);
+    const match = text.match(/(\d+(?:\.\d+)?)\s*days left/);
     if (!match) throw new Error(`Could not read the Annual leave balance from the card text: ${JSON.stringify(text)}`);
     return Number(match[1]);
   }
@@ -140,6 +141,40 @@ export class LeavePage {
     const row = await this.expectOneRow(reason);
     await row.getByRole('button', { name: 'Approve' }).click();
     await expect(row.getByText('Pending', { exact: true })).toHaveCount(0);
+  }
+
+  /** Clicks Reject on the test's own row, then the known "Reject leave request" dialog's Reject with the optional reason left empty. Any other dialog: screenshot, print title and buttons, click nothing, stop. */
+  async reject(reason: string) {
+    const row = await this.expectOneRow(reason);
+    await row.getByRole('button', { name: 'Reject' }).click();
+    const confirm = this.page.getByRole('dialog').filter({ hasText: 'Reject leave request' });
+    await confirm.waitFor({ timeout: 5_000 }).catch(() => {});
+    if (await confirm.isVisible()) {
+      await confirm.getByRole('button', { name: 'Reject', exact: true }).click();
+      await expect(row.getByText('Pending', { exact: true })).toHaveCount(0);
+      console.log(`Rejected (no reason given): ${reason}`);
+      return;
+    }
+    const dialog = this.page.getByRole('dialog').or(this.page.getByRole('alertdialog'));
+    // Wait for whichever comes first: a dialog, or the row leaving Pending.
+    await expect
+      .poll(async () =>
+        (await dialog.first().isVisible())
+          ? 'dialog'
+          : (await row.getByText('Pending', { exact: true }).count()) === 0
+            ? 'done'
+            : 'waiting',
+      )
+      .not.toBe('waiting');
+    if (await dialog.first().isVisible()) {
+      const d = dialog.first();
+      await test.info().attach('reject-dialog', { body: await this.page.screenshot(), contentType: 'image/png' });
+      const title =
+        (await d.getByRole('heading').first().innerText().catch(() => '')) || (await d.getAttribute('aria-label')) || '(no title)';
+      const buttons = (await d.getByRole('button').allInnerTexts()).map((b) => b.trim()).filter(Boolean);
+      console.log(`Reject dialog: "${title}", buttons: ${buttons.join(' | ')}`);
+      throw new Error(`Dialog after Reject, clicked nothing: "${title}"`);
+    }
   }
 
   /** Cleanup: cancels the test's own request on My Requests, only while it is Pending. Never clicks inside a dialog. */
