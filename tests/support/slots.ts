@@ -39,10 +39,26 @@ export function takenSlots(rows: string[]): Set<string> {
   return taken;
 }
 
+/**
+ * Specs whose notification check can only match the leave date (notifications carry no AT- reason and no Morning/Afternoon).
+ * Each gets a day no other spec in the run uses, so a date match points at that spec's request.
+ */
+export const DATE_ONLY_SLOTS: readonly string[] = ['D2', 'E'];
+
 export type Allocation = { slots: Record<string, LeaveSlot>; remaining: number };
 
-/** The next free half-day slots (Morning before Afternoon) on valid leave days up to the contract end, one per name. */
-export function allocateSlots(names: readonly string[], taken: Set<string>, contractEnd: Date, today = new Date()): Allocation {
+/**
+ * The next free half-day slots (Morning before Afternoon) on valid leave days up to the contract end, one per name.
+ * A name in `exclusive` gets a day of its own: no other name is given either half of it, and no older Pending or Approved
+ * request holds the other half (its notifications would name the same date).
+ */
+export function allocateSlots(
+  names: readonly string[],
+  taken: Set<string>,
+  contractEnd: Date,
+  today = new Date(),
+  exclusive: readonly string[] = DATE_ONLY_SLOTS,
+): Allocation {
   const free: LeaveSlot[] = [];
   for (const date of leaveDays(today)) {
     if (date > contractEnd) break;
@@ -50,12 +66,32 @@ export function allocateSlots(names: readonly string[], taken: Set<string>, cont
       if (!taken.has(`${dayKey(date)} ${p}`)) free.push({ date, display: displayDate(date), period });
     }
   }
-  if (free.length < names.length) {
-    throw new Error(
-      `Only ${free.length} free half-day slots up to Approval Flow's contract end (${displayDate(contractEnd)}), the flow needs ${names.length}. Extend Approval Flow's contract.`,
+  const tooFew = (n: number) =>
+    new Error(
+      `Only ${n} free half-day slots up to Approval Flow's contract end (${displayDate(contractEnd)}), the flow needs ${names.length}. Extend Approval Flow's contract.`,
     );
+  if (free.length < names.length) throw tooFew(free.length);
+
+  const used = new Set<LeaveSlot>();
+  const dayUsers = new Map<string, string[]>(); // day -> names given a slot on it
+  const ownDays = new Set<string>(); // days held by an exclusive name
+  const slots: Record<string, LeaveSlot> = {};
+  for (const name of names) {
+    const own = exclusive.includes(name);
+    const pick = free.find((s) => {
+      const day = dayKey(s.date);
+      const clash = dayUsers.has(day) || taken.has(`${day} AM`) || taken.has(`${day} PM`);
+      return !used.has(s) && !ownDays.has(day) && !(own && clash);
+    });
+    if (!pick) throw tooFew(free.filter((s) => !used.has(s) && !ownDays.has(dayKey(s.date))).length);
+    const day = dayKey(pick.date);
+    used.add(pick);
+    dayUsers.set(day, [...(dayUsers.get(day) ?? []), name]);
+    if (own) ownDays.add(day);
+    slots[name] = pick;
   }
-  return { slots: Object.fromEntries(names.map((n, i) => [n, free[i]])), remaining: free.length - names.length };
+  const remaining = free.filter((s) => !used.has(s) && !ownDays.has(dayKey(s.date))).length;
+  return { slots, remaining };
 }
 
 // Gitignored. Written by the leave-plan project, read by the flow specs of the same run only.

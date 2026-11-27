@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { allocateSlots, englishDates, takenSlots } from './slots';
+import { allocateSlots, DATE_ONLY_SLOTS, englishDates, FLOW_SLOTS, takenSlots } from './slots';
+import { dayKey } from './testData';
 
 // Unit check, no browser. Row texts copied from real My Requests rows (27 Nov 2026).
 const row = (date: string, dur: string, status: string) =>
@@ -44,4 +45,23 @@ test('allocateSlots: not enough slots before the contract end asks to extend the
   expect(() => allocateSlots(['a', 'b', 'c', 'd', 'e'], new Set(['2026-12-02 PM']), new Date(2026, 11, 2), today)).toThrow(
     /Only 3 free half-day slots .*Extend Approval Flow's contract/,
   );
+});
+
+test('allocateSlots: D2 and E (date-only notification checks) each get a day no other spec uses', () => {
+  expect(DATE_ONLY_SLOTS).toEqual(['D2', 'E']);
+  // The real 27 Nov taken set left Dec 1 to Dec 4 free except Dec 3 AM; D2 and E then shared Dec 4.
+  const { slots } = allocateSlots(FLOW_SLOTS, new Set(['2026-12-03 AM']), new Date(2027, 0, 31), today);
+  for (const name of DATE_ONLY_SLOTS) {
+    const day = dayKey(slots[name].date);
+    const sharing = Object.keys(slots).filter((n) => n !== name && dayKey(slots[n].date) === day);
+    expect(sharing, `${name} shares ${day}`).toEqual([]);
+  }
+  expect(`${slots.D2.display} ${slots.D2.period}`).toBe('Dec 4, 2026 Morning');
+  expect(`${slots.E.display} ${slots.E.period}`).toBe('Dec 6, 2026 Morning'); // Dec 5 is a Saturday
+});
+
+test('allocateSlots: an exclusive name skips a day whose other half an older request holds', () => {
+  // Dec 1 AM is held by an older request, whose notifications would also name Dec 1.
+  const { slots } = allocateSlots(['x'], new Set(['2026-12-01 AM']), new Date(2027, 0, 31), today, ['x']);
+  expect(`${slots.x.display} ${slots.x.period}`).toBe('Dec 2, 2026 Morning');
 });

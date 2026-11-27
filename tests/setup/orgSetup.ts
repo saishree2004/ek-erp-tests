@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { USERS, type TestUser } from '../support/testData';
 import { englishDates } from '../support/slots';
+import { closeSelectList } from '../support/antSelect';
 
 /**
  * Org setup helpers for the leave flow. HARD SCOPE (see FLOW.md "Hard scope"):
@@ -93,6 +94,7 @@ async function pickInSelect(page: Page, select: Locator, id: string, want: TestU
     const n = await pick.count();
     if (n !== 1) throw new Error(`Expected exactly one option for ${want.name} <${want.email}>, found ${n}; nothing picked`);
     await pick.click();
+    await closeSelectList(page, want.name);
   }
   const shown = await readSelect(select);
   const ok = want === null ? shown === null : shown !== null && (shown.includes(want.email) || shown === want.name);

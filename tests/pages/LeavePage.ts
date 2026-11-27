@@ -1,15 +1,27 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { TEST_REASON, type LeaveDate } from '../support/testData';
+import { closeSelectList, openSelectList } from '../support/antSelect';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** Pick from an Ant Design Select: open it, then click the option text in the open list (its role=option copies are hidden). */
+/**
+ * Pick from an Ant Design Select: open it, click the option text in the open list (its role=option copies are hidden),
+ * and check the field shows it. A click that lands while the page behind is still re-rendering can be dropped
+ * (Scenario C, 27 Nov: list stayed open, field still empty), so the click is retried up to 3 times. Then the list must close.
+ */
 async function choose(page: Page, box: Locator, label: string) {
-  await box.click();
-  const open = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
-  await open.getByText(label, { exact: true }).click();
-  // An open list covers the next field; fail here, not as a click timeout further on.
-  await expect(open, `dropdown list still open after choosing "${label}"`).toHaveCount(0);
+  const open = openSelectList(page);
+  // The .ant-select wrapper shows the picked value; the list itself is in a portal, outside it.
+  const field = box.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]');
+  for (let attempt = 1; ; attempt++) {
+    if ((await open.count()) === 0) await box.click();
+    await open.getByText(label, { exact: true }).click();
+    const picked = await expect(field).toContainText(label, { timeout: 3_000 }).then(() => true, () => false);
+    if (picked) break;
+    if (attempt === 3) throw new Error(`Field still does not show "${label}" after 3 clicks on the option`);
+    console.log(`Dropdown: click on "${label}" did not register, retrying (${attempt} of 3)`);
+  }
+  await closeSelectList(page, label);
 }
 
 /** /leave ("Leave Management"). Rows are only ever found by their exact reason text. */
