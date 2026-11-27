@@ -8,6 +8,14 @@
 - Platform sidebar: Dashboard, Tenants, Users, Plans, Fiscal Years, Tax Templates, Blog Posts, Contact Submissions, Content Pages, Support, Partner Hub.
 - Platform has 4 organisations, each with an "Enter" button: tenant_doc_ownership_spec, EK Demo Services, EK Demo Trading, EK ERP Demo.
 
+## Hard scope (enforced in tests/setup/orgSetup.ts)
+- Only tenant: EK Demo Services. Only users: Approval Flow, Supervisor, Test, Head, Owner. Never touch any other tenant or user.
+- orgSetup.ts holds the allowlist (ALLOWED_TENANT, ALLOWED_USERS). Every helper checks it before doing anything and throws if the target is not on it.
+- Before every write, the helper asserts the active tenant shown in the UI is EK Demo Services. On Platform, act only on Test's EK Demo Services membership, never its other memberships.
+- Department change is limited to Engineering's head field (Head <-> none). Contract change is limited to Approval Flow's current contract Manager field (Supervisor <-> none). Role change is limited to Test's EK Demo Services role (HR Admin <-> Employee); Test is never left with zero roles.
+- These three settings are the only exception to "never change users, employees, departments or settings" below, and each is read before any change.
+- Unit check: tests/setup/orgSetup.guard.spec.ts calls each helper with out-of-scope targets and expects a ScopeError before the page is used.
+
 ## Test organisation and safety rules
 - Test organisation: EK Demo Services (tenant slug: ekdemo-services). Never use any other org.
 - The org is shared demo data and may hold other people's requests and older "New Leave Request" notifications.
