@@ -9,7 +9,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  * and check the field shows it. A click that lands while the page behind is still re-rendering can be dropped
  * (Scenario C, 27 Nov: list stayed open, field still empty), so the click is retried up to 3 times. Then the list must close.
  */
-async function choose(page: Page, box: Locator, label: string) {
+export async function choose(page: Page, box: Locator, label: string): Promise<number> {
   const open = openSelectList(page);
   // The .ant-select wrapper shows the picked value; the list itself is in a portal, outside it.
   const field = box.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]');
@@ -17,11 +17,13 @@ async function choose(page: Page, box: Locator, label: string) {
     if ((await open.count()) === 0) await box.click();
     await open.getByText(label, { exact: true }).click();
     const picked = await expect(field).toContainText(label, { timeout: 3_000 }).then(() => true, () => false);
-    if (picked) break;
+    if (picked) {
+      await closeSelectList(page, label);
+      return attempt - 1; // retries needed
+    }
     if (attempt === 3) throw new Error(`Field still does not show "${label}" after 3 clicks on the option`);
     console.log(`Dropdown: click on "${label}" did not register, retrying (${attempt} of 3)`);
   }
-  await closeSelectList(page, label);
 }
 
 /** /leave ("Leave Management"). Rows are only ever found by their exact reason text. */
