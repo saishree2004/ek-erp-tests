@@ -17,14 +17,15 @@
 - Unit check: tests/setup/orgSetup.guard.spec.ts calls each helper with out-of-scope targets and expects a ScopeError before the page is used.
 - Narrowed override (agreed 27 Nov 2026): tests may change only these three settings, only for these test users, and must read each value first and change it only if it differs.
 - Test is never left with zero roles. For Scenario E, Test's role is swapped from HR Admin to Employee, never removed; restore swaps it back to HR Admin. (A user with no role lands on /onboarding and cannot be impersonated.)
-- assertActiveTenant is NOT confirmed yet: where the UI shows the active tenant name is still unknown, so the helper always throws and no helper can write.
+- assertActiveTenant (confirmed by probe, 27 Nov 2026): reads the tenant chip in the top header (header > span.sm:flex > span.truncate) and throws unless it shows exactly "EK Demo Services". The chip is hidden on narrow screens, so it needs the desktop viewport.
 - Test's role can only be changed on Platform > Users > Test > three-dot > "Add to Tenant" ("Assign Test to Tenant": Tenant, Role (Owner, Admin, HR Admin, Finance, Manager, Employee), "Counts as staff", OK). There is no known screen inside the tenant. Until reassigning is shown to change the role in place, tests do not change Test's role: a preflight reads it and stops the run if it is wrong for the step.
 
 ## Org setup screens (confirmed from screenshots, 27 Nov 2026, as Owner)
 - Contract manager: /hr/contracts, "Edit Contract" dialog. Fields: Employee ("Employee", emp 001 = Approval Flow), Manager (combobox "Search and select manager...", list "This company" with name and email per option), Contract Type, Department, Designation, Start Date, End Date. Pick the manager by email. The list also holds non-test people (Hari Shrestha, Maya Gurung): never pick them.
 - Contract end date: the End Date field in the same dialog. Dec 18, 2026 as of 27 Nov (being extended by hand).
 - Department head: /hr/departments, pencil icon on the Engineering row opens "Edit Engineering". Field "Head of department (optional)" ("Search and select employee..."), buttons Cancel and OK.
-- Not yet confirmed: the Edit Contract save button, how to find Approval Flow's current contract row, how to clear the Manager and Head fields.
+- Probe tests/probes/org-dialogs.spec.ts (27 Nov 2026, read only, closed with Cancel): Approval Flow's current contract is the main-table row whose first cell is "Employee" and whose status is Active (the "Expiring" box above also lists it, with only a Renew button). Its three-dot menu holds Edit, Contract Document, Terminate, Delete; only Edit is ever clicked. The Edit Contract save button is "Update". Engineering's pencil is the row button holding the edit icon; "Edit Engineering" saves with OK. The menu items share role menuitem with the sidebar, so scope them to the dropdown.
+- Not yet confirmed: how to clear a filled Manager or Head field. Both were empty during the probe (C to E setup), so no clear icon could be seen; re-probe once the baseline is restored.
 
 ## Test organisation and safety rules
 - Test organisation: EK Demo Services (tenant slug: ekdemo-services). Never use any other org.

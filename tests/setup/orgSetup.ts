@@ -43,11 +43,16 @@ function assertSame(what: string, got: { email?: string } | null | undefined, wa
 
 /**
  * Asserts the tenant shown in the UI is EK Demo Services. Called before every write.
- * shortcut: not built yet. Where the UI shows the active tenant is not confirmed, so this always throws
- * and no helper can write until it is confirmed on the real screen.
+ * Reads the tenant chip in the top header (probe tests/probes/org-dialogs.spec.ts, 27 Nov 2026: header > span.sm:flex > span.truncate).
+ * shortcut: the chip is hidden below the sm breakpoint, so this needs a desktop viewport (the chromium project has one).
  */
-export async function assertActiveTenant(_page: Page): Promise<void> {
-  throw new Error(`Active tenant check not built yet: confirm where the UI shows "${ALLOWED_TENANT}" first`);
+export async function assertActiveTenant(page: Page): Promise<void> {
+  const chip = page.locator('header.ant-layout-header span[class~="sm:flex"] > span.truncate');
+  await chip.first().waitFor({ timeout: 15_000 });
+  const shown = (await chip.allInnerTexts()).map((t) => t.trim());
+  if (shown.length !== 1 || shown[0] !== ALLOWED_TENANT) {
+    throw new ScopeError(`Out of scope: active tenant shows ${JSON.stringify(shown)}, expected "${ALLOWED_TENANT}"`);
+  }
 }
 
 /** Approval Flow's current contract: Manager = Supervisor, or none. Reads first, changes only if different. */
