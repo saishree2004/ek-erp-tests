@@ -64,6 +64,16 @@ async function dumpDialog(dialog: Locator): Promise<void> {
   console.log(['Buttons:', ...buttons].join('\n    '));
 }
 
+/** HTML of the form item labelled `label`, before and after hovering its control (hover shows a clear icon). Reads only. */
+async function fieldHtml(dialog: Locator, label: string): Promise<void> {
+  const item = dialog.locator('.ant-form-item').filter({ has: dialog.page().locator('label', { hasText: label }) }).first();
+  const html = () => item.evaluate((el) => el.outerHTML.replace(/<svg[\s\S]*?<\/svg>/g, '<svg/>').replace(/ style="[^"]*"/g, '').slice(0, 2500));
+  console.log(`${label} field HTML:\n${await html()}`);
+  await item.locator('.ant-form-item-control').hover();
+  await dialog.page().waitForTimeout(500);
+  console.log(`${label} field HTML after hover:\n${await html()}`);
+}
+
 /** Closes with Cancel, else the X. Never any other button. */
 async function closeDialog(page: Page, dialog: Locator): Promise<void> {
   const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
@@ -121,6 +131,7 @@ test('Probe: org setup dialogs and where the tenant name shows (read only)', asy
         const dialog = page.getByRole('dialog').filter({ hasText: 'Edit Contract' });
         await expect(dialog).toBeVisible();
         await dumpDialog(dialog);
+        await fieldHtml(dialog, 'Manager');
         await closeDialog(page, dialog);
       }
     }
@@ -138,6 +149,7 @@ test('Probe: org setup dialogs and where the tenant name shows (read only)', asy
       const dialog = page.getByRole('dialog').filter({ hasText: 'Edit Engineering' });
       await expect(dialog).toBeVisible();
       await dumpDialog(dialog);
+      await fieldHtml(dialog, 'Head of department');
       await closeDialog(page, dialog);
     }
   });

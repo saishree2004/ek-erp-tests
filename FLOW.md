@@ -22,10 +22,10 @@
 
 ## Org setup screens (confirmed from screenshots, 27 Nov 2026, as Owner)
 - Contract manager: /hr/contracts, "Edit Contract" dialog. Fields: Employee ("Employee", emp 001 = Approval Flow), Manager (combobox "Search and select manager...", list "This company" with name and email per option), Contract Type, Department, Designation, Start Date, End Date. Pick the manager by email. The list also holds non-test people (Hari Shrestha, Maya Gurung): never pick them.
-- Contract end date: the End Date field in the same dialog. Dec 18, 2026 as of 27 Nov (being extended by hand).
+- Contract end date: the End Date field in the same dialog. Extended by hand to Jan 31, 2027 (27 Nov).
 - Department head: /hr/departments, pencil icon on the Engineering row opens "Edit Engineering". Field "Head of department (optional)" ("Search and select employee..."), buttons Cancel and OK.
 - Probe tests/probes/org-dialogs.spec.ts (27 Nov 2026, read only, closed with Cancel): Approval Flow's current contract is the main-table row whose first cell is "Employee" and whose status is Active (the "Expiring" box above also lists it, with only a Renew button). Its three-dot menu holds Edit, Contract Document, Terminate, Delete; only Edit is ever clicked. The Edit Contract save button is "Update". Engineering's pencil is the row button holding the edit icon; "Edit Engineering" saves with OK. The menu items share role menuitem with the sidebar, so scope them to the dropdown.
-- Not yet confirmed: how to clear a filled Manager or Head field. Both were empty during the probe (C to E setup), so no clear icon could be seen; re-probe once the baseline is restored.
+- Clearing (probe 27 Nov 2026, baseline restored): Manager (input #manager_pick) and Head (input #head_employee_id) are antd selects with allow-clear; a filled one holds a close-circle clear button (.ant-select-clear). setContractManager and setDeptHead clear with it, or type the name and pick the single option matching the email (else the exact name), assert the active tenant, save (Update / OK), then reopen and read the value back. Live round trip passed 27 Nov: manager Supervisor -> none -> Supervisor, head Head -> none -> Head, repeat calls were no-ops (tests/probes/org-setup-live.spec.ts, run by path only).
 
 ## Test organisation and safety rules
 - Test organisation: EK Demo Services (tenant slug: ekdemo-services). Never use any other org.
@@ -73,7 +73,7 @@ Any approver with "Refer to HR" can also hand the decision to HR (Scenario D1).
 - Scenario D2 setup (by hand, 26 Nov 2026): Approval Flow's contract has NO manager AND Engineering has NO head (Head removed). The request then goes to the HR Admin.
 - Scenario E setup (by hand, 26 Nov 2026): Approval Flow's contract has NO manager, Engineering has NO head AND Test has NO HR Admin role. The request then goes to the Admin/Owner. From 27 Nov, Test gets the Employee role instead of no role.
 - Restore after Scenarios C, D1, D2 and E, by hand: set the manager on Approval Flow's contract back to Supervisor, set Engineering's head back to Head, and give Test the HR Admin role again. Do not run Scenario A or B until all three are done.
-- Planned (branch test/leave-full-flow): tests/setup/orgSetup.ts sets the manager and the head itself; Test's role stays a manual step checked by a preflight.
+- Built (branch test/leave-full-flow): tests/setup/orgSetup.ts sets the manager and the head itself (setContractManager, setDeptHead); Test's role stays a manual step checked by a preflight.
 
 ## Visibility rule
 A leave request goes to the current responsible approver, who gets the "New Leave Request" notification.

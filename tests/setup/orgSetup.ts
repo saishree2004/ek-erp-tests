@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { USERS, type TestUser } from '../support/testData';
 
 /**
@@ -56,12 +56,132 @@ export async function assertActiveTenant(page: Page): Promise<void> {
   }
 }
 
+const clean = (t: string) => t.replace(/\s+/g, ' ').trim();
+
+/** The antd select holding the input with this id (Manager: manager_pick, Head: head_employee_id). */
+const selectById = (dialog: Locator, id: string) => dialog.locator(`.ant-select:has(input#${id})`);
+
+/** The text the select shows, or null when it is empty. */
+async function readSelect(select: Locator): Promise<string | null> {
+  const content = select.locator('.ant-select-content');
+  const filled = await content.evaluate((el) => el.classList.contains('ant-select-content-has-value'));
+  return filled ? clean(await content.innerText()) : null;
+}
+
+/** Closes a dialog with Cancel only; never saves. */
+async function cancelDialog(dialog: Locator): Promise<void> {
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/**
+ * Clears the select (want null) or picks the one option that names `want` by email, else by exact name.
+ * Stops without picking if that is not exactly one option, so a non-test person is never chosen.
+ */
+async function pickInSelect(page: Page, select: Locator, id: string, want: TestUser | null): Promise<void> {
+  if (want === null) {
+    await select.hover();
+    await select.locator('.ant-select-clear').click();
+  } else {
+    await select.locator(`input#${id}`).click();
+    await select.locator(`input#${id}`).fill(want.name);
+    const options = page.locator('.ant-select-dropdown:visible .ant-select-item-option');
+    await options.first().waitFor();
+    const byEmail = options.filter({ hasText: want.email });
+    const pick = (await byEmail.count()) > 0 ? byEmail : options.filter({ hasText: new RegExp(`^\\s*${want.name}\\s*$`) });
+    const n = await pick.count();
+    if (n !== 1) throw new Error(`Expected exactly one option for ${want.name} <${want.email}>, found ${n}; nothing picked`);
+    await pick.click();
+  }
+  const shown = await readSelect(select);
+  const ok = want === null ? shown === null : shown !== null && (shown.includes(want.email) || shown === want.name);
+  if (!ok) throw new Error(`Field shows ${JSON.stringify(shown)} after picking ${want ? want.name : 'none'}; nothing saved`);
+}
+
+const matches = (shown: string | null, want: TestUser | null) =>
+  want === null ? shown === null : shown !== null && (shown.includes(want.email) || shown === want.name);
+
+/** Opens "Edit Contract" on Approval Flow's Active contract (first cell "Employee") and checks the Employee field is Approval Flow. */
+async function openContractDialog(page: Page): Promise<Locator> {
+  await page.goto('/hr/contracts');
+  // Cell texts run together in textContent ("EmployeeFull-Time..."), so match the start, then Active.
+  const row = page.getByRole('row').filter({ hasText: /^\s*Employee/ }).filter({ hasText: 'Active' });
+  await expect(row, 'one Active contract row for Employee (Approval Flow)').toHaveCount(1);
+  await row.locator('button:has(.anticon-more)').click();
+  // The icon adds "edit" to the accessible name, so match the text. Sidebar links are menuitems too; none reads "Edit".
+  const edit = page.getByRole('menuitem').filter({ hasText: /^\s*Edit\s*$/ });
+  await expect(edit).toHaveCount(1);
+  await edit.click();
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Edit Contract' });
+  await expect(dialog).toBeVisible();
+  const employee = await dialog.locator('.ant-form-item').filter({ has: page.locator('label', { hasText: /^Employee$/ }) }).innerText();
+  if (!/\bEmployee\b/.test(employee)) {
+    await cancelDialog(dialog);
+    throw new ScopeError(`Out of scope: Edit Contract is for "${clean(employee)}", not Approval Flow's record "Employee"`);
+  }
+  return dialog;
+}
+
+/** Opens "Edit Engineering" from the pencil on the row whose cell is exactly Engineering. */
+async function openDepartmentDialog(page: Page): Promise<Locator> {
+  await page.goto('/hr/departments');
+  const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: DEPARTMENT, exact: true }) });
+  await expect(row, `one ${DEPARTMENT} row`).toHaveCount(1);
+  await row.locator('button:has(.anticon-edit)').click();
+  const dialog = page.getByRole('dialog').filter({ hasText: `Edit ${DEPARTMENT}` });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Shared flow: read, change only if different, assert tenant, save, reopen and read back. */
+async function setField(
+  page: Page,
+  what: string,
+  open: (page: Page) => Promise<Locator>,
+  id: string,
+  saveButton: string,
+  want: TestUser | null,
+): Promise<void> {
+  let dialog = await open(page);
+  const before = await readSelect(selectById(dialog, id));
+  if (matches(before, want)) {
+    await cancelDialog(dialog);
+    console.log(`${what}: already ${before ?? 'none'}, no change`);
+    return;
+  }
+  await pickInSelect(page, selectById(dialog, id), id, want);
+  await assertActiveTenant(page);
+  await dialog.getByRole('button', { name: saveButton, exact: true }).click();
+  await expect(dialog).toBeHidden();
+  dialog = await open(page);
+  const after = await readSelect(selectById(dialog, id));
+  await cancelDialog(dialog);
+  if (!matches(after, want)) throw new Error(`${what}: saved ${want ? want.name : 'none'} but it reads back ${JSON.stringify(after)}`);
+  console.log(`${what}: ${before ?? 'none'} -> ${after ?? 'none'}`);
+}
+
+/** Reads Approval Flow's contract Manager (shown text, or null). Opens the dialog and closes it with Cancel. */
+export async function readContractManager(page: Page): Promise<string | null> {
+  const dialog = await openContractDialog(page);
+  const shown = await readSelect(selectById(dialog, 'manager_pick'));
+  await cancelDialog(dialog);
+  return shown;
+}
+
+/** Reads Engineering's head (shown text, or null). Opens the dialog and closes it with Cancel. */
+export async function readDeptHead(page: Page): Promise<string | null> {
+  const dialog = await openDepartmentDialog(page);
+  const shown = await readSelect(selectById(dialog, 'head_employee_id'));
+  await cancelDialog(dialog);
+  return shown;
+}
+
 /** Approval Flow's current contract: Manager = Supervisor, or none. Reads first, changes only if different. */
 export async function setContractManager(page: Page, employee: TestUser, manager: TestUser | null): Promise<void> {
   assertSame('contract employee', employee, CONTRACT_EMPLOYEE);
   if (manager !== null) assertSame('contract manager', manager, CONTRACT_MANAGER);
   await assertActiveTenant(page);
-  throw new Error('setContractManager: selectors not confirmed yet (Edit Contract save button, contract row, clearing the Manager)');
+  await setField(page, 'Contract manager', openContractDialog, 'manager_pick', 'Update', manager);
 }
 
 /** Engineering's head of department: Head, or none. Reads first, changes only if different. */
@@ -69,7 +189,7 @@ export async function setDeptHead(page: Page, department: string, head: TestUser
   if (department !== DEPARTMENT) throw new ScopeError(`Out of scope: department "${department}" is not ${DEPARTMENT}`);
   if (head !== null) assertSame('department head', head, DEPARTMENT_HEAD);
   await assertActiveTenant(page);
-  throw new Error('setDeptHead: selectors not confirmed yet (clearing the Head of department field)');
+  await setField(page, 'Engineering head', openDepartmentDialog, 'head_employee_id', 'OK', head);
 }
 
 /**
