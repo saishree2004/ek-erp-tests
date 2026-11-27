@@ -22,7 +22,8 @@ test('Scenario E: nobody on the reporting line, Owner approves a half day of Ann
   const reason = uniqueReason();
   const day = planSlot('E'); // picked by leave-plan for this run
   const { date } = day;
-  // Notifications show the leave date as YYYY-MM-DD.
+  // Notifications show only the leave date as YYYY-MM-DD, no AT- reason and no Morning/Afternoon, so this check is a date-level
+  // signal only. Every row action below is keyed by the exact AT- reason.
   const ymd = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const leave = new LeavePage(page);
   const notifications = new NotificationsPanel(page);
@@ -55,7 +56,7 @@ test('Scenario E: nobody on the reporting line, Owner approves a half day of Ann
 
     await asUser(USERS.owner, 'finds the request and approves it on All Requests', async () => {
       const texts = await notifications.printFirst(3, USERS.owner.name);
-      if (!texts.some((t) => t.includes(ymd))) throw new Error(`None of the Owner's first 3 notifications mentions ${ymd}`);
+      if (!texts.some((t) => t.includes(ymd))) throw new Error(`None of the Owner's first 3 notifications mentions ${ymd} (date-level check, the notification has no reason)`);
       const buttons = await leave.peek(reason, USERS.owner.name, 'All Requests');
       if (!buttons) throw new Error(`Owner cannot find ${reason} on All Requests`);
       if (!buttons.includes('Approve')) throw new Error(`Owner has no Approve for ${reason} on All Requests`);

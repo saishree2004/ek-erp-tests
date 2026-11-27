@@ -186,6 +186,7 @@ export class LeavePage {
       console.log(`${who}: ${tabName}: row not visible`);
       return null;
     }
+    if (n > 1) throw new Error(`${who}: ${tabName}: ${n} rows match ${reason}, expected one`);
     const buttons = (await row.first().getByRole('button').allInnerTexts()).map((b) => b.trim()).filter(Boolean);
     console.log(`${who}: ${tabName}: ${n} row(s), buttons: ${buttons.join(' | ') || '(none)'}`);
     return buttons;
