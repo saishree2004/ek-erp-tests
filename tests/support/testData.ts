@@ -22,17 +22,18 @@ export type LeaveDate = { date: Date; display: string };
 
 /**
  * The valid day at position LEAVE_DAY_OFFSET + extra (counting from 0) among
- * Monday to Thursday dates at least 7 days after today, in local time.
+ * working days (Sunday to Friday, Saturday off) at least 3 working days after today, in local time.
+ * Policy POL-HR-002 2.8; the ERP accepted both a 3-working-day date and a Sunday (probe, 27 Nov 2026).
  */
 export function leaveDate(extra = 0, today = new Date()): LeaveDate {
   const raw = process.env.LEAVE_DAY_OFFSET ?? '0';
   if (!/^\d+$/.test(raw)) throw new Error(`LEAVE_DAY_OFFSET must be a whole number 0 or more, got '${raw}'`);
   let skip = Number(raw) + extra;
-  const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7);
-  for (;;) {
-    const weekday = date.getDay(); // 1 = Monday ... 4 = Thursday
-    if (weekday >= 1 && weekday <= 4 && skip-- === 0) break;
+  const date = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  for (let ahead = 0; ; ) {
     date.setDate(date.getDate() + 1);
+    if (date.getDay() === 6) continue; // Saturday is off
+    if (++ahead >= 3 && skip-- === 0) break;
   }
   // Same format the date field shows, e.g. "Dec 2, 2026".
   const display = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });

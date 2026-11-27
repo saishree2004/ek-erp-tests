@@ -54,8 +54,8 @@ export class LeavePage {
     }
   }
 
-  /** Annual leave, Half day (Morning), one date, own reason. Ends on the success toast. */
-  async requestLeave({ date }: LeaveDate, reason: string) {
+  /** Annual leave, Half day (Morning unless told otherwise), one date, own reason. Ends on the success toast. */
+  async requestLeave({ date }: LeaveDate, reason: string, halfDay: 'Morning' | 'Afternoon' = 'Morning') {
     await this.page.getByRole('button', { name: 'Request Leave' }).click();
     const dialog = this.page.getByRole('dialog', { name: 'Request Leave' });
     await expect(dialog).toBeVisible();
@@ -63,7 +63,7 @@ export class LeavePage {
     await choose(this.page, dialog.getByRole('combobox', { name: 'Leave Type' }), 'Annual leave');
     await dialog.getByText('Half day', { exact: true }).click();
     const period = dialog.getByRole('combobox', { name: 'Half Day Period' });
-    await choose(this.page, period, 'Morning');
+    await choose(this.page, period, halfDay);
 
     // Hold the element itself: once a date is picked, its "Select date" text is gone and a locator would lose it.
     const dateField = await dialog
