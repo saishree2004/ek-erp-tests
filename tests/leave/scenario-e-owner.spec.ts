@@ -3,7 +3,8 @@ import { requireTestRole } from '../setup/orgSetup';
 import { applyOrgStateIn, NO_MANAGER_NO_HEAD, testRoleIn } from '../setup/flowState';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
-import { USERS, leaveDate, uniqueReason } from '../support/testData';
+import { USERS, uniqueReason } from '../support/testData';
+import { planSlot } from '../support/slots';
 
 // Setup (beforeAll, also when run alone): Approval Flow's contract has NO manager, Engineering has NO head; Test's role is employee (set by hand on Platform),
 // so the request should go to the Owner.
@@ -19,7 +20,7 @@ test.beforeAll(async ({ browser }) => {
 test('Scenario E: nobody on the reporting line, Owner approves a half day of Annual leave', async ({ page, asUser }) => {
   await requireTestRole(page, 'employee', 'Scenario E'); // read only, stops before any request
   const reason = uniqueReason();
-  const day = leaveDate(6); // A = 0, BUG-001 = 1, B = 2, C = 3, D1 = 4, D2 = 5, E = 6
+  const day = planSlot('E'); // picked by leave-plan for this run
   const { date } = day;
   // Notifications show the leave date as YYYY-MM-DD.
   const ymd = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -34,7 +35,7 @@ test('Scenario E: nobody on the reporting line, Owner approves a half day of Ann
       await leave.goto();
       await leave.requireAnnualBalance();
       submitted = true;
-      await leave.requestLeave(day, reason);
+      await leave.requestLeave(day, reason, day.period);
       await expect(leave.row(reason)).toContainText('Pending');
     });
 

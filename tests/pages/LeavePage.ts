@@ -34,17 +34,16 @@ export class LeavePage {
     }).toPass({ timeout: 15_000 });
   }
 
-  /** The big "N days left" figure on the card whose badge is exactly "Annual leave". */
-  /** Every row on My Requests (all table pages) whose text says Pending. Read only: clicks only the pager. */
-  async pendingRows(): Promise<string[]> {
+  /** Every row on My Requests (all table pages), whitespace collapsed. Read only: clicks only the pager. */
+  async allRows(): Promise<string[]> {
     const rows = this.page.getByRole('row');
     await rows.nth(1).waitFor();
-    const pending: string[] = [];
+    const all: string[] = [];
     for (;;) {
       const texts = (await rows.allInnerTexts()).slice(1).map((t) => t.replace(/\s+/g, ' ').trim());
-      pending.push(...texts.filter((t) => /\bPending\b/.test(t)));
+      all.push(...texts);
       const next = this.page.locator('.ant-pagination-next:not(.ant-pagination-disabled)');
-      if ((await next.count()) === 0) return pending;
+      if ((await next.count()) === 0) return all;
       await next.click();
       await this.page.waitForFunction((prev) => {
         const r = document.querySelectorAll('tbody tr');
@@ -53,6 +52,12 @@ export class LeavePage {
     }
   }
 
+  /** Every row on My Requests whose text says Pending. Read only. */
+  async pendingRows(): Promise<string[]> {
+    return (await this.allRows()).filter((t) => /\bPending\b/.test(t));
+  }
+
+  /** The big "N days left" figure on the card whose badge is exactly "Annual leave". */
   async annualBalance(): Promise<number> {
     // shortcut: the card has no role. Innermost div with the exact badge and "days left" that holds no other card.
     const card = this.page

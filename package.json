@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test:leave": "playwright test --project=leave-flow",
-    "test:leave:restore": "playwright test --project=leave-restore"
+    "test:leave:restore": "playwright test --project=leave-restore",
+    "test:leave:plan": "playwright test --project=leave-plan"
   },
   "keywords": [],
   "author": "",

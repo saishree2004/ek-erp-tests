@@ -3,17 +3,18 @@ import { requireTestRole } from '../setup/orgSetup';
 import { applyOrgStateIn, BASELINE } from '../setup/flowState';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
-import { USERS, leaveDate, uniqueReason } from '../support/testData';
+import { USERS, uniqueReason } from '../support/testData';
+import { planSlot } from '../support/slots';
 
 test.beforeAll(async ({ browser }) => applyOrgStateIn(browser, BASELINE));
 
 test('Scenario A: Supervisor approves a half day of Annual leave', async ({ page, asUser }) => {
   await requireTestRole(page, 'hr_admin', 'Scenario A'); // read only, stops before any request
   const reason = uniqueReason();
-  const day = leaveDate(0);
+  const day = planSlot('A'); // picked by leave-plan for this run
   const leave = new LeavePage(page);
   const notifications = new NotificationsPanel(page);
-  console.log(`Leave date: ${day.display}, reason: ${reason}`);
+  console.log(`Leave date: ${day.display} ${day.period}, reason: ${reason}`);
 
   let submitted = false;
   let approved = false;
@@ -22,7 +23,7 @@ test('Scenario A: Supervisor approves a half day of Annual leave', async ({ page
       await leave.goto();
       await leave.requireAnnualBalance();
       submitted = true;
-      await leave.requestLeave(day, reason);
+      await leave.requestLeave(day, reason, day.period);
       await expect(leave.row(reason)).toContainText('Pending');
     });
 

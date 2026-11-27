@@ -3,7 +3,8 @@ import { requireTestRole } from '../setup/orgSetup';
 import { applyOrgStateIn, NO_MANAGER, forcedFailure } from '../setup/flowState';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
-import { USERS, leaveDate, uniqueReason } from '../support/testData';
+import { USERS, uniqueReason } from '../support/testData';
+import { planSlot } from '../support/slots';
 
 // Setup (beforeAll, also when run alone): Approval Flow's contract has NO manager, so Head is the approver and refers the request to HR.
 test.beforeAll(async ({ browser }) => applyOrgStateIn(browser, NO_MANAGER));
@@ -12,10 +13,10 @@ test('Scenario D1: Head refers to HR, HR Admin approves a half day of Annual lea
   await requireTestRole(page, 'hr_admin', 'Scenario D1'); // read only, stops before any request
   forcedFailure('D1'); // FORCE_FAIL=D1: proves the teardown restore
   const reason = uniqueReason();
-  const day = leaveDate(4); // A = 0, BUG-001 = 1, B = 2, C = 3, D1 = 4
+  const day = planSlot('D1'); // picked by leave-plan for this run
   const leave = new LeavePage(page);
   const notifications = new NotificationsPanel(page);
-  console.log(`Leave date: ${day.display}, reason: ${reason}`);
+  console.log(`Leave date: ${day.display} ${day.period}, reason: ${reason}`);
 
   let submitted = false;
   let approved = false;
@@ -24,7 +25,7 @@ test('Scenario D1: Head refers to HR, HR Admin approves a half day of Annual lea
       await leave.goto();
       await leave.requireAnnualBalance();
       submitted = true;
-      await leave.requestLeave(day, reason);
+      await leave.requestLeave(day, reason, day.period);
       await expect(leave.row(reason)).toContainText('Pending');
     });
 

@@ -183,11 +183,12 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 - Is /onboarding the intended landing page for a tenant user with no role, or should the ERP block "Login as user" for them?
 
 ## Test rules
+- STANDING RULE (27 Nov 2026): never run anything that creates or approves leave (npm run test:leave, scenario specs, BUG-001, probes that submit) without asking the user first and saying how much balance it will use. Read-only checks (npm run test:leave:plan, read-only probes), type-checks, unit checks and test lists need no ask.
 - Use a unique reason per run, e.g. "Auto test <timestamp>", and find the request by that text.
 - Date rule (27 Nov 2026): working days are Sunday to Friday (Saturday off), and a leave date is at least 3 working days after today (policy POL-HR-002 2.8). The old "Monday to Thursday, at least 7 days ahead" rule was only our own buffer. Probe (tests/probes/date-probe.spec.ts, 27 Nov): the ERP accepted a date 3 working days ahead (Dec 1) and a Sunday (Dec 6, counted 0.5). Saturdays, shorter notice and past dates were not probed.
-- Two half-day slots per date: the ERP accepted a Morning ("0.5 (AM)") and an Afternoon ("0.5 (PM)") request on the same date (Dec 16, probe, both cancelled). The planned free-date preflight counts each Morning and Afternoon slot separately and treats Pending and Approved requests as taken.
-- Dates must fall on or before Approval Flow's contract end date. The planned preflight prints how many free slots are left and fails with "extend Approval Flow's contract" when there are not enough.
-- Date offsets per scenario: A = 0, BUG-001 = 1, B = 2, C = 3, D1 = 4, D2 = 5, E = 6. Shift all of them with LEAVE_DAY_OFFSET when a date is already taken.
+- Two half-day slots per date: the ERP accepted a Morning ("0.5 (AM)") and an Afternoon ("0.5 (PM)") request on the same date (Dec 16, probe, both cancelled). The free-date preflight counts each Morning and Afternoon slot separately and treats Pending and Approved requests as taken.
+- Dates must fall on or before Approval Flow's contract end date. The preflight prints how many free slots are left and fails with "Extend Approval Flow's contract" when there are not enough.
+- Dates are picked per run by the leave-plan preflight (tests/support/slots.ts), never by hand. LEAVE_DAY_OFFSET is gone.
 - Scenario C opt-in peek-only mode: C_PEEK_ONLY=1 stops after the four visibility checks and cancels the request, so no balance is spent. Default is a full run with Head approving.
 - Clean up after each run: cancel the test's own request if it is still pending, and restore any "unavailable" status.
 - Use getByRole / getByLabel locators, page objects, and no fixed waits.
@@ -208,15 +209,15 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 - Type-check with "npx --no-install tsc --noEmit" only (typescript is a devDependency, tsconfig.json covers *.ts and tests/). Never plain "npx tsc": without a local install it fetched an unrelated npm package called tsc.
 
 ## Full run ("npm run test:leave")
-- Projects in playwright.config.ts: leave-baseline (setup) -> leave-flow -> leave-restore (teardown). "chromium" holds everything else (probes, guard unit check) and ignores the flow files.
+- Projects in playwright.config.ts: leave-plan (read only) -> leave-baseline (setup) -> leave-flow -> leave-restore (teardown). "chromium" holds everything else (probes, unit checks) and ignores the flow files.
 - Why projects and not config globalSetup/globalTeardown: a globalSetup fires on every run, so a probe or the guard unit check would also write to the ERP. A teardown project runs after its dependents even when they fail.
 - leave-baseline: as Owner, sets Approval Flow's contract manager to Supervisor and Engineering's head to Head, then checks Test is hr_admin. If not, it stops with the Platform message and nothing else runs. It prints "Baseline: Manager = ..., Engineering head = ..., Test role = ...".
-- leave-flow, serial, one worker, in this order: A, B (baseline) -> manager none -> C, D1 -> head none -> D2 -> E -> z-final. Each spec sets its own state in beforeAll, so it also works when run alone.
-- E runs only when Test is already employee. Otherwise it is skipped with "Test is hr_admin, swap to employee on Platform to run E".
+- leave-flow, serial, one worker, in this order: BUG-001, A, B (baseline) -> manager none -> C, D1 -> head none -> D2 -> E -> z-final. Each spec sets its own state in beforeAll. A spec run alone still runs leave-plan and leave-baseline first, through the project dependencies.
+- E runs only when Test is already employee: test.skip(role !== 'employee', "Test is hr_admin, swap to employee on Platform to run E"), and the reason is also printed because the list reporter hides it.
 - z-final (tests/leave/z-final-no-pending.spec.ts): as the employee, no request stamped by this run (AT- stamp at or after LEAVE_RUN_START) may still be Pending.
 - leave-restore: sets the baseline again and prints "Restored: ...". It runs even when a scenario fails. "npm run test:leave:restore" runs only the restore.
 - FORCE_FAIL=D1 makes D1 throw before it sends anything, to prove the restore still runs.
-- Date collisions (27 Nov 2026): Approval Flow already has requests on Dec 3, 8, 9, 10, 14 and 15 (AM), and only cancelled ones on Dec 1, 6 and 16. With offset 0, B lands on Dec 3. Pick LEAVE_DAY_OFFSET so A to E fall on free dates, and use a new offset for every run until the free-date preflight exists.
-- BUG-001 is not part of leave-flow yet.
-- Dates used by the proof runs (27 Nov 2026), all AM: offset 14 -> Dec 17 (A approved), Dec 20 (B rejected), Dec 21 (C cancelled by cleanup), Dec 22 (D1 approved), Dec 23 (D2 approved); offset 21 -> Dec 25, 28, 29, 30, 31; offset 28 with FORCE_FAIL=D1 -> Jan 3, 5, 6, 8 (no D1 request). Next free offset: 35 or later, checked against the contract end (Jan 31, 2027).
+- leave-plan ("npm run test:leave:plan" runs only this, creates nothing): as Owner reads Approval Flow's contract end from its Active contract row; as Approval Flow reads every My Requests row and the Annual leave balance. Pending and Approved rows hold their half (AM or PM; a full-day row holds both halves of every day), Rejected and Cancelled free it. Each of BUG-001, A, B, C, D1, D2, E gets the next free slot (Morning before Afternoon) on a Sunday to Friday at least 3 working days ahead and on or before the contract end. It prints the slots and the free slots left, and stops if the balance is under 2.5 days (A, C, D1, D2, E approve up to 2.5) or the slots run out. The slots go to .auth/leave-plan.json, stamped with LEAVE_RUN_START; a spec refuses a missing plan or one from another run.
+- BUG-001 runs first in leave-flow as test.fail (see Known issues). test.fail is set only after the request is visibly pending, and the request is cancelled at the end, so it uses no balance.
+- Dates used by the proof runs (27 Nov 2026), all AM: Dec 17 (A approved), Dec 20 (B rejected), Dec 21 (C cancelled by cleanup), Dec 22 (D1 approved), Dec 23 (D2 approved); Dec 25 (A), 28 (B rejected), 29 (C), 30 (D1), 31 (D2); Jan 3 (A), 5 (B rejected), 6 (C), 8 (D2).
 - Session: Exit from "Login as user" rotates the superadmin refresh token. Impersonation.exit saves the session back to .auth/superadmin.json, or every later browser context in the same run lands on /auth/login at Exit.

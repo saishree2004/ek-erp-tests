@@ -12,7 +12,7 @@ for (const name of ['BASE_URL', 'MGR_USER', 'MGR_PASS']) {
 /* One stamp per run (workers inherit it): the final leave-flow check treats AT-<stamp> >= this as "this run". */
 process.env.LEAVE_RUN_START ??= uniqueReason().slice(3);
 
-const LEAVE_FLOW = [/leave\/scenario-[^/]+\.spec\.ts$/, /leave\/z-final-no-pending\.spec\.ts$/];
+const LEAVE_FLOW = [/leave\/bug-001-[^/]+\.spec\.ts$/, /leave\/scenario-[^/]+\.spec\.ts$/, /leave\/z-final-no-pending\.spec\.ts$/];
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -41,11 +41,18 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    /* npm run test:leave: leave-baseline forces the baseline, leave-flow runs A, B, C, D1, D2, E and the final
-       no-Pending check in file-name order, leave-restore (teardown) restores the baseline even when tests fail. */
+    /* npm run test:leave: leave-plan (read only) picks free dates and checks the balance, leave-baseline forces the
+       baseline, leave-flow runs BUG-001, A, B, C, D1, D2, E and the final no-Pending check in file-name order,
+       leave-restore (teardown) restores the baseline even when tests fail. npm run test:leave:plan runs leave-plan only. */
+    {
+      name: 'leave-plan',
+      testMatch: /setup\/leave-plan\.setup\.ts$/,
+      use: { ...devices['Desktop Chrome'] },
+    },
     {
       name: 'leave-baseline',
       testMatch: /setup\/leave-baseline\.setup\.ts$/,
+      dependencies: ['leave-plan'],
       teardown: 'leave-restore',
       use: { ...devices['Desktop Chrome'] },
     },
@@ -61,7 +68,7 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
     {
-      /* Everything else (probes, BUG-001, unit checks), run by path. The flow specs belong to leave-flow only. */
+      /* Everything else (probes, unit checks), run by path. The flow specs belong to leave-flow only. */
       name: 'chromium',
       testIgnore: LEAVE_FLOW,
       use: { ...devices['Desktop Chrome'] },

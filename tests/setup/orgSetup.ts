@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { USERS, type TestUser } from '../support/testData';
+import { englishDates } from '../support/slots';
 
 /**
  * Org setup helpers for the leave flow. HARD SCOPE (see FLOW.md "Hard scope"):
@@ -166,6 +167,21 @@ export async function readContractManager(page: Page): Promise<string | null> {
   const shown = await readSelect(selectById(dialog, 'manager_pick'));
   await cancelDialog(dialog);
   return shown;
+}
+
+/**
+ * Read only, as Owner: Approval Flow's contract end, read from its Active row on /hr/contracts. Opens nothing.
+ * shortcut: takes the latest English date in the row as the end; read the Edit Contract dialog if the row ever shows a later date.
+ */
+export async function readContractEnd(page: Page): Promise<Date> {
+  await page.goto('/hr/contracts');
+  await assertActiveTenant(page);
+  const row = page.getByRole('row').filter({ hasText: /^\s*Employee/ }).filter({ hasText: 'Active' });
+  await expect(row, 'one Active contract row for Employee (Approval Flow)').toHaveCount(1);
+  const text = clean(await row.innerText());
+  const dates = englishDates(text);
+  if (dates.length === 0) throw new Error(`No date in Approval Flow's contract row: ${text}`);
+  return new Date(Math.max(...dates.map(Number)));
 }
 
 /** Reads Engineering's head (shown text, or null). Opens the dialog and closes it with Cancel. */

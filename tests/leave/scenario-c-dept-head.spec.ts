@@ -4,7 +4,8 @@ import { applyOrgStateIn, NO_MANAGER } from '../setup/flowState';
 import { ApprovalsPage } from '../pages/ApprovalsPage';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
-import { USERS, leaveDate, uniqueReason } from '../support/testData';
+import { USERS, uniqueReason } from '../support/testData';
+import { planSlot } from '../support/slots';
 
 // Opt in with C_PEEK_ONLY=1: stops after the 4 visibility peeks and cancels the request, so no balance is spent. Default: Head approves.
 const PEEK_ONLY = process.env.C_PEEK_ONLY === '1';
@@ -15,11 +16,11 @@ test.beforeAll(async ({ browser }) => applyOrgStateIn(browser, NO_MANAGER));
 test('Scenario C: no manager, Dept Head approves a half day of Annual leave', async ({ page, asUser }) => {
   await requireTestRole(page, 'hr_admin', 'Scenario C'); // read only, stops before any request
   const reason = uniqueReason();
-  const day = leaveDate(3); // A = 0, BUG-001 = 1, B = 2, C = 3
+  const day = planSlot('C'); // picked by leave-plan for this run
   const leave = new LeavePage(page);
   const notifications = new NotificationsPanel(page);
   const approvals = new ApprovalsPage(page);
-  console.log(`Leave date: ${day.display}, reason: ${reason}`);
+  console.log(`Leave date: ${day.display} ${day.period}, reason: ${reason}`);
 
   let submitted = false;
   let approved = false;
@@ -28,7 +29,7 @@ test('Scenario C: no manager, Dept Head approves a half day of Annual leave', as
       await leave.goto();
       await leave.requireAnnualBalance();
       submitted = true;
-      await leave.requestLeave(day, reason);
+      await leave.requestLeave(day, reason, day.period);
       await expect(leave.row(reason)).toContainText('Pending');
     });
 
