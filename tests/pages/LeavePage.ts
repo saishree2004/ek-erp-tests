@@ -25,8 +25,13 @@ export class LeavePage {
     await this.goto('/leave?tab=team');
   }
 
+  /** Clicks the tab until it is selected: a click that lands while the tabs are still rendering is ignored (Scenario C, 27 Nov 2026). */
   async tab(name: string) {
-    await this.page.getByRole('tab', { name }).click();
+    const tab = this.page.getByRole('tab', { name });
+    await expect(async () => {
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
   }
 
   /** The big "N days left" figure on the card whose badge is exactly "Annual leave". */
@@ -162,7 +167,7 @@ export class LeavePage {
     // Tabs render after their data loads; a tab still missing after the expect timeout is a failure, never "cannot see".
     const tab = this.page.getByRole('tab', { name: tabName });
     await expect(tab, `${tabName} tab not found for ${who}`).toBeVisible();
-    await tab.click();
+    await this.tab(tabName);
     await this.search(reason);
     const row = this.row(reason);
     // shortcut: 5 s wait, so "not visible" is a print, not a proof of absence; use expectNoRow when asserting.

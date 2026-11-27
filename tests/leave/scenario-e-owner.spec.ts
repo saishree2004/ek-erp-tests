@@ -10,7 +10,9 @@ import { USERS, leaveDate, uniqueReason } from '../support/testData';
 test.beforeAll(async ({ browser }) => {
   // Test's role is still changed by hand on Platform: skip E loudly unless Test is already employee.
   const role = await testRoleIn(browser);
-  test.skip(role !== 'employee', `Test is ${role}, swap to employee on Platform to run E`);
+  const why = `Test is ${role}, swap to employee on Platform to run E`;
+  if (role !== 'employee') console.log(`SKIPPED Scenario E: ${why}`); // the list reporter shows a skip without its reason
+  test.skip(role !== 'employee', why);
   await applyOrgStateIn(browser, NO_MANAGER_NO_HEAD);
 });
 

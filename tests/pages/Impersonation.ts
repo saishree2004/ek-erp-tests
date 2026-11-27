@@ -34,5 +34,7 @@ export class Impersonation {
     if (await this.exitButton.isVisible()) await this.exitButton.click();
     // Exit lands on /platform or /auth/select-tenant; both are the superadmin's own session.
     await this.page.waitForURL((url) => /^\/(platform|auth\/select-tenant)/.test(url.pathname), { timeout: 30_000 });
+    // Exit rotates the refresh token: save it, or the next browser context in this run starts with a revoked one.
+    await this.page.context().storageState({ path: '.auth/superadmin.json' });
   }
 }
