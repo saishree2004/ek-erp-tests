@@ -218,3 +218,5 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 - FORCE_FAIL=D1 makes D1 throw before it sends anything, to prove the restore still runs.
 - Date collisions (27 Nov 2026): Approval Flow already has requests on Dec 3, 8, 9, 10, 14 and 15 (AM), and only cancelled ones on Dec 1, 6 and 16. With offset 0, B lands on Dec 3. Pick LEAVE_DAY_OFFSET so A to E fall on free dates, and use a new offset for every run until the free-date preflight exists.
 - BUG-001 is not part of leave-flow yet.
+- Dates used by the proof runs (27 Nov 2026), all AM: offset 14 -> Dec 17 (A approved), Dec 20 (B rejected), Dec 21 (C cancelled by cleanup), Dec 22 (D1 approved), Dec 23 (D2 approved); offset 21 -> Dec 25, 28, 29, 30, 31; offset 28 with FORCE_FAIL=D1 -> Jan 3, 5, 6, 8 (no D1 request). Next free offset: 35 or later, checked against the contract end (Jan 31, 2027).
+- Session: Exit from "Login as user" rotates the superadmin refresh token. Impersonation.exit saves the session back to .auth/superadmin.json, or every later browser context in the same run lands on /auth/login at Exit.
