@@ -37,18 +37,22 @@ export class LeavePage {
   /** Every row on My Requests (all table pages), whitespace collapsed. Read only: clicks only the pager. */
   async allRows(): Promise<string[]> {
     const rows = this.page.getByRole('row');
-    await rows.nth(1).waitFor();
+    const active = this.page.locator('.ant-pagination-item-active');
+    // While a page loads the table shows a "No data" placeholder row. Reading it then dropped every older page (27 Nov 2026),
+    // so each page waits for real rows. shortcut: Approval Flow always has requests, so "No data" is never a valid answer here.
+    const dataRows = async () => (await rows.allInnerTexts()).slice(1).map((t) => t.replace(/\s+/g, ' ').trim());
+    const loaded = (t: string[], prevFirst?: string) => t.length > 0 && !t.includes('No data') && t[0] !== prevFirst;
+    await expect.poll(async () => loaded(await dataRows()), { message: 'My Requests never showed rows' }).toBe(true);
     const all: string[] = [];
     for (;;) {
-      const texts = (await rows.allInnerTexts()).slice(1).map((t) => t.replace(/\s+/g, ' ').trim());
+      const texts = await dataRows();
       all.push(...texts);
       const next = this.page.locator('.ant-pagination-next:not(.ant-pagination-disabled)');
       if ((await next.count()) === 0) return all;
+      const page = Number(await active.getAttribute('title'));
       await next.click();
-      await this.page.waitForFunction((prev) => {
-        const r = document.querySelectorAll('tbody tr');
-        return r.length > 0 && (r[0] as HTMLElement).innerText.replace(/\s+/g, ' ').trim() !== prev;
-      }, texts[0]);
+      await expect(active).toHaveAttribute('title', String(page + 1));
+      await expect.poll(async () => loaded(await dataRows(), texts[0]), { message: `My Requests page ${page + 1} never loaded` }).toBe(true);
     }
   }
 
