@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { USERS, type TestUser } from '../support/testData';
-import { ScopeError, setContractManager, setDeptHead, setHrAdminRole } from './orgSetup';
+import { ScopeError, readTenantRole, setContractManager, setDeptHead, setHrAdminRole } from './orgSetup';
 
 // Unit check, no browser: every helper must reject an out-of-scope target before it touches the page.
 // The fake page throws on any use, so a helper that reached the page fails with a different error.
@@ -22,6 +22,8 @@ const cases: [string, () => Promise<void>][] = [
   ['setDeptHead: allowed user, wrong head', () => setDeptHead(untouchablePage, 'Engineering', USERS.supervisor)],
   ['setHrAdminRole: user not on the list', () => setHrAdminRole(untouchablePage, outsider, true)],
   ['setHrAdminRole: allowed user, not Test', () => setHrAdminRole(untouchablePage, USERS.employee, false)],
+  ['readTenantRole: user not on the list', () => readTenantRole(untouchablePage, outsider).then(() => {})],
+  ['readTenantRole: allowed user, not Test', () => readTenantRole(untouchablePage, USERS.owner).then(() => {})],
   ['setHrAdminRole: other tenant', () => setHrAdminRole(untouchablePage, USERS.hrAdmin, true, 'EK Demo Trading')],
 ];
 

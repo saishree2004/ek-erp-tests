@@ -1,9 +1,11 @@
 import { test, expect } from '../fixtures';
+import { requireTestRole } from '../setup/orgSetup';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
 import { USERS, leaveDate, uniqueReason } from '../support/testData';
 
 test('Scenario A: Supervisor approves a half day of Annual leave', async ({ page, asUser }) => {
+  await requireTestRole(page, 'hr_admin', 'Scenario A'); // read only, stops before any request
   const reason = uniqueReason();
   const day = leaveDate(0);
   const leave = new LeavePage(page);

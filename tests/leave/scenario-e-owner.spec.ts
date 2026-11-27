@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures';
+import { requireTestRole } from '../setup/orgSetup';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
 import { USERS, leaveDate, uniqueReason } from '../support/testData';
@@ -6,6 +7,7 @@ import { USERS, leaveDate, uniqueReason } from '../support/testData';
 // Setup by hand: Approval Flow's contract has NO manager, Engineering has NO head and Test has NO HR Admin role,
 // so the request should go to the Owner.
 test('Scenario E: nobody on the reporting line, Owner approves a half day of Annual leave', async ({ page, asUser }) => {
+  await requireTestRole(page, 'employee', 'Scenario E'); // read only, stops before any request
   const reason = uniqueReason();
   const day = leaveDate(6); // A = 0, BUG-001 = 1, B = 2, C = 3, D1 = 4, D2 = 5, E = 6
   const { date } = day;

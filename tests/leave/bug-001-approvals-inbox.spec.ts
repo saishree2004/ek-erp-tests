@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures';
+import { requireTestRole } from '../setup/orgSetup';
 import { ApprovalsPage } from '../pages/ApprovalsPage';
 import { LeavePage } from '../pages/LeavePage';
 import { USERS, leaveDate, uniqueReason } from '../support/testData';
@@ -6,6 +7,7 @@ import { USERS, leaveDate, uniqueReason } from '../support/testData';
 // Run only when asked. Limit: test.fail also "passes" on a wrong locator; this test
 // only tells you something once BUG-001 is fixed and it turns into an unexpected pass.
 test('BUG-001: pending request shows in the Supervisor Approvals inbox', async ({ page, asUser }) => {
+  await requireTestRole(page, 'hr_admin', 'BUG-001'); // read only, stops before any request
   const reason = uniqueReason();
   const day = leaveDate(1); // one valid day after Scenario A's date, so they never share a date
   const leave = new LeavePage(page);

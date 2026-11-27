@@ -18,7 +18,7 @@
 - Narrowed override (agreed 27 Nov 2026): tests may change only these three settings, only for these test users, and must read each value first and change it only if it differs.
 - Test is never left with zero roles. For Scenario E, Test's role is swapped from HR Admin to Employee, never removed; restore swaps it back to HR Admin. (A user with no role lands on /onboarding and cannot be impersonated.)
 - assertActiveTenant (confirmed by probe, 27 Nov 2026): reads the tenant chip in the top header (header > span.sm:flex > span.truncate) and throws unless it shows exactly "EK Demo Services". The chip is hidden on narrow screens, so it needs the desktop viewport.
-- Test's role can only be changed on Platform > Users > Test > three-dot > "Add to Tenant" ("Assign Test to Tenant": Tenant, Role (Owner, Admin, HR Admin, Finance, Manager, Employee), "Counts as staff", OK). There is no known screen inside the tenant. Until reassigning is shown to change the role in place, tests do not change Test's role: a preflight reads it and stops the run if it is wrong for the step.
+- Test's role can only be changed on Platform > Users > Test > three-dot > "Add to Tenant" ("Assign Test to Tenant": Tenant, Role (Owner, Admin, HR Admin, Finance, Manager, Employee), "Counts as staff", OK). There is no known screen inside the tenant. Until reassigning is shown to change the role in place, tests do not change Test's role: a preflight reads it and stops the run if it is wrong for the step. Built as requireTestRole in orgSetup.ts (option ii): every leave spec calls it first; A to D2 and BUG-001 need hr_admin, E needs employee. Proved 27 Nov: E stopped with "Test's role in EK Demo Services is "hr_admin", this step needs "employee"" before any request.
 
 ## Org setup screens (confirmed from screenshots, 27 Nov 2026, as Owner)
 - Contract manager: /hr/contracts, "Edit Contract" dialog. Fields: Employee ("Employee", emp 001 = Approval Flow), Manager (combobox "Search and select manager...", list "This company" with name and email per option), Contract Type, Department, Designation, Start Date, End Date. Pick the manager by email. The list also holds non-test people (Hari Shrestha, Maya Gurung): never pick them.
@@ -42,7 +42,7 @@
 - Row order changes. Always find a user with the search box, by email, never by row position.
 - Three-dot menu options: Login as user, Add to Tenant, Email, Reset Password, Suspend.
 - Tests may ONLY click "Login as user". Never click Add to Tenant, Email, Reset Password or Suspend, and never change any user's role or tenant. (Only exception: the Hard scope settings above. Test's role is not one of them until the Platform role change is proven safe.)
-- Hovering a tenant chip shows the user's role in that org, for example "EK Demo Services (hr_admin)".
+- The Platform > Users tenant chip shows only the slug ("ekdemo-services") with a "Remove from EK Demo Services" x inside it; it has no role tooltip (checked 27 Nov 2026). Never click the x. Roles are read on Platform > Tenants > EK Demo Services > "Users & Roles" (columns User, Phone, Roles, Type, Since; no controls in the rows).
 - Test users (all in tenant ekdemo-services, all active):
   - Owner: owner@saishreechand.com.np (role tenant_owner) = the Admin/Owner
   - Head: depthead@saishreechand.com.np = Department Head

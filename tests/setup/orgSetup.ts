@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { USERS, type TestUser } from '../support/testData';
 
 /**
@@ -11,6 +11,7 @@ import { USERS, type TestUser } from '../support/testData';
  */
 
 export const ALLOWED_TENANT = 'EK Demo Services';
+export const ALLOWED_TENANT_SLUG = 'ekdemo-services';
 export const ALLOWED_USERS: readonly TestUser[] = [USERS.employee, USERS.supervisor, USERS.hrAdmin, USERS.head, USERS.owner];
 
 const CONTRACT_EMPLOYEE = USERS.employee;
@@ -69,6 +70,39 @@ export async function setDeptHead(page: Page, department: string, head: TestUser
   if (head !== null) assertSame('department head', head, DEPARTMENT_HEAD);
   await assertActiveTenant(page);
   throw new Error('setDeptHead: selectors not confirmed yet (clearing the Head of department field)');
+}
+
+/**
+ * Reads a user's roles in EK Demo Services from Platform > Tenants > EK Demo Services > "Users & Roles", a table
+ * with no controls in its rows (probe 27 Nov 2026). Only links and the tab are clicked. Run as the superadmin, not
+ * while impersonating. (The Platform > Users chip has no role tooltip, and a "Remove from" x sits inside it.)
+ */
+export async function readTenantRole(page: Page, user: TestUser): Promise<string> {
+  assertSame('role user', user, ROLE_USER);
+  await page.goto('/platform/tenants');
+  const tenantRow = page.getByRole('row').filter({ hasText: ALLOWED_TENANT_SLUG });
+  await expect(tenantRow).toHaveCount(1);
+  await tenantRow.getByRole('link', { name: ALLOWED_TENANT, exact: true }).click();
+  await page.getByRole('tab', { name: 'Users & Roles' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Users & Roles' });
+  const row = panel.getByRole('row').filter({ hasText: user.email });
+  await expect(row).toHaveCount(1);
+  const headers = (await panel.getByRole('columnheader').allInnerTexts()).map((t) => t.trim());
+  const col = headers.indexOf('Roles');
+  if (col < 0) throw new Error(`No "Roles" column on Users & Roles, headers: ${headers.join(', ')}`);
+  return (await row.getByRole('cell').nth(col).innerText()).trim();
+}
+
+/** Preflight for option (ii): Test's role is changed by hand on Platform; stop the run if it is wrong for this step. */
+export async function requireTestRole(page: Page, want: 'hr_admin' | 'employee', step: string): Promise<void> {
+  const got = await readTenantRole(page, ROLE_USER);
+  if (got !== want) {
+    throw new Error(
+      `Preflight for ${step}: Test's role in ${ALLOWED_TENANT} is "${got}", this step needs "${want}". ` +
+        `Change it by hand on Platform > Users, then rerun.`,
+    );
+  }
+  console.log(`Preflight for ${step}: Test's role in ${ALLOWED_TENANT} is ${got}`);
 }
 
 /** Test's EK Demo Services membership: HR Admin (true) or Employee (false). Never zero roles, never another membership. */
