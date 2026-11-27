@@ -205,3 +205,4 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 - One worker, tests run in order, Chromium project only (the flow shares the same users, so parallel runs collide).
 - trace: retain-on-failure and screenshot: only-on-failure.
 - Load .env with dotenv and set baseURL from BASE_URL.
+- Type-check with "npx --no-install tsc --noEmit" only (typescript is a devDependency, tsconfig.json covers *.ts and tests/). Never plain "npx tsc": without a local install it fetched an unrelated npm package called tsc.
