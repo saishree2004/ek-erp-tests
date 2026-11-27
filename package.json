@@ -3,7 +3,10 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-  "scripts": {},
+  "scripts": {
+    "test:leave": "playwright test --project=leave-flow",
+    "test:leave:restore": "playwright test --project=leave-restore"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",

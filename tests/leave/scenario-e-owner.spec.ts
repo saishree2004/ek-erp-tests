@@ -1,11 +1,19 @@
 import { test, expect } from '../fixtures';
 import { requireTestRole } from '../setup/orgSetup';
+import { applyOrgStateIn, NO_MANAGER_NO_HEAD, testRoleIn } from '../setup/flowState';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
 import { USERS, leaveDate, uniqueReason } from '../support/testData';
 
-// Setup by hand: Approval Flow's contract has NO manager, Engineering has NO head and Test has NO HR Admin role,
+// Setup (beforeAll, also when run alone): Approval Flow's contract has NO manager, Engineering has NO head; Test's role is employee (set by hand on Platform),
 // so the request should go to the Owner.
+test.beforeAll(async ({ browser }) => {
+  // Test's role is still changed by hand on Platform: skip E loudly unless Test is already employee.
+  const role = await testRoleIn(browser);
+  test.skip(role !== 'employee', `Test is ${role}, swap to employee on Platform to run E`);
+  await applyOrgStateIn(browser, NO_MANAGER_NO_HEAD);
+});
+
 test('Scenario E: nobody on the reporting line, Owner approves a half day of Annual leave', async ({ page, asUser }) => {
   await requireTestRole(page, 'employee', 'Scenario E'); // read only, stops before any request
   const reason = uniqueReason();

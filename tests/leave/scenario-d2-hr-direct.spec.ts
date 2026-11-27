@@ -1,10 +1,13 @@
 import { test, expect } from '../fixtures';
 import { requireTestRole } from '../setup/orgSetup';
+import { applyOrgStateIn, NO_MANAGER_NO_HEAD } from '../setup/flowState';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
 import { USERS, leaveDate, uniqueReason } from '../support/testData';
 
-// Setup by hand: Approval Flow's contract has NO manager and Engineering has NO head, so the request should go to the HR Admin.
+// Setup (beforeAll, also when run alone): Approval Flow's contract has NO manager and Engineering has NO head, so the request should go to the HR Admin.
+test.beforeAll(async ({ browser }) => applyOrgStateIn(browser, NO_MANAGER_NO_HEAD));
+
 test('Scenario D2: no Supervisor, no Dept Head, HR Admin approves a half day of Annual leave', async ({ page, asUser }) => {
   await requireTestRole(page, 'hr_admin', 'Scenario D2'); // read only, stops before any request
   const reason = uniqueReason();

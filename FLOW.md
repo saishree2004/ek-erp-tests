@@ -73,7 +73,7 @@ Any approver with "Refer to HR" can also hand the decision to HR (Scenario D1).
 - Scenario D2 setup (by hand, 26 Nov 2026): Approval Flow's contract has NO manager AND Engineering has NO head (Head removed). The request then goes to the HR Admin.
 - Scenario E setup (by hand, 26 Nov 2026): Approval Flow's contract has NO manager, Engineering has NO head AND Test has NO HR Admin role. The request then goes to the Admin/Owner. From 27 Nov, Test gets the Employee role instead of no role.
 - Restore after Scenarios C, D1, D2 and E, by hand: set the manager on Approval Flow's contract back to Supervisor, set Engineering's head back to Head, and give Test the HR Admin role again. Do not run Scenario A or B until all three are done.
-- Built (branch test/leave-full-flow): tests/setup/orgSetup.ts sets the manager and the head itself (setContractManager, setDeptHead); Test's role stays a manual step checked by a preflight.
+- Built (branch test/leave-full-flow): tests/setup/orgSetup.ts sets the manager and the head itself (setContractManager, setDeptHead); Test's role stays a manual step checked by a preflight. "npm run test:leave" does the whole setup and restore, see "Full run" below.
 
 ## Visibility rule
 A leave request goes to the current responsible approver, who gets the "New Leave Request" notification.
@@ -202,7 +202,19 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 - Not yet logged: in Scenario C, Head's Approvals Inbox is empty ("Nothing is waiting on you.") while Head got the New Leave Request notification and the request is Pending in Head's Team Requests.
 
 ## Playwright config requirements
-- One worker, tests run in order, Chromium project only (the flow shares the same users, so parallel runs collide).
+- One worker, tests run in order, Chrome only (the flow shares the same users, so parallel runs collide).
 - trace: retain-on-failure and screenshot: only-on-failure.
 - Load .env with dotenv and set baseURL from BASE_URL.
 - Type-check with "npx --no-install tsc --noEmit" only (typescript is a devDependency, tsconfig.json covers *.ts and tests/). Never plain "npx tsc": without a local install it fetched an unrelated npm package called tsc.
+
+## Full run ("npm run test:leave")
+- Projects in playwright.config.ts: leave-baseline (setup) -> leave-flow -> leave-restore (teardown). "chromium" holds everything else (probes, guard unit check) and ignores the flow files.
+- Why projects and not config globalSetup/globalTeardown: a globalSetup fires on every run, so a probe or the guard unit check would also write to the ERP. A teardown project runs after its dependents even when they fail.
+- leave-baseline: as Owner, sets Approval Flow's contract manager to Supervisor and Engineering's head to Head, then checks Test is hr_admin. If not, it stops with the Platform message and nothing else runs. It prints "Baseline: Manager = ..., Engineering head = ..., Test role = ...".
+- leave-flow, serial, one worker, in this order: A, B (baseline) -> manager none -> C, D1 -> head none -> D2 -> E -> z-final. Each spec sets its own state in beforeAll, so it also works when run alone.
+- E runs only when Test is already employee. Otherwise it is skipped with "Test is hr_admin, swap to employee on Platform to run E".
+- z-final (tests/leave/z-final-no-pending.spec.ts): as the employee, no request stamped by this run (AT- stamp at or after LEAVE_RUN_START) may still be Pending.
+- leave-restore: sets the baseline again and prints "Restored: ...". It runs even when a scenario fails. "npm run test:leave:restore" runs only the restore.
+- FORCE_FAIL=D1 makes D1 throw before it sends anything, to prove the restore still runs.
+- Date collisions (27 Nov 2026): Approval Flow already has requests on Dec 3, 8, 9, 10, 14 and 15 (AM), and only cancelled ones on Dec 1, 6 and 16. With offset 0, B lands on Dec 3. Pick LEAVE_DAY_OFFSET so A to E fall on free dates, and use a new offset for every run until the free-date preflight exists.
+- BUG-001 is not part of leave-flow yet.

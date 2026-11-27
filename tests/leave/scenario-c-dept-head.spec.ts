@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures';
 import { requireTestRole } from '../setup/orgSetup';
+import { applyOrgStateIn, NO_MANAGER } from '../setup/flowState';
 import { ApprovalsPage } from '../pages/ApprovalsPage';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
@@ -8,7 +9,9 @@ import { USERS, leaveDate, uniqueReason } from '../support/testData';
 // Opt in with C_PEEK_ONLY=1: stops after the 4 visibility peeks and cancels the request, so no balance is spent. Default: Head approves.
 const PEEK_ONLY = process.env.C_PEEK_ONLY === '1';
 
-// Setup by hand: Approval Flow's contract has NO manager, so the request should go to the Dept Head.
+// Setup (beforeAll, also when run alone): Approval Flow's contract has NO manager, so the request should go to the Dept Head.
+test.beforeAll(async ({ browser }) => applyOrgStateIn(browser, NO_MANAGER));
+
 test('Scenario C: no manager, Dept Head approves a half day of Annual leave', async ({ page, asUser }) => {
   await requireTestRole(page, 'hr_admin', 'Scenario C'); // read only, stops before any request
   const reason = uniqueReason();

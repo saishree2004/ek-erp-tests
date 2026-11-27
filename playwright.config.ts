@@ -1,12 +1,18 @@
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
 import path from 'path';
+import { uniqueReason } from './tests/support/testData';
 
 dotenv.config({ path: path.resolve(__dirname, '.env'), quiet: true });
 
 for (const name of ['BASE_URL', 'MGR_USER', 'MGR_PASS']) {
   if (!process.env[name]) throw new Error(`Missing ${name}. Set it in .env.`);
 }
+
+/* One stamp per run (workers inherit it): the final leave-flow check treats AT-<stamp> >= this as "this run". */
+process.env.LEAVE_RUN_START ??= uniqueReason().slice(3);
+
+const LEAVE_FLOW = [/leave\/scenario-[^/]+\.spec\.ts$/, /leave\/z-final-no-pending\.spec\.ts$/];
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -35,8 +41,29 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
+    /* npm run test:leave: leave-baseline forces the baseline, leave-flow runs A, B, C, D1, D2, E and the final
+       no-Pending check in file-name order, leave-restore (teardown) restores the baseline even when tests fail. */
     {
+      name: 'leave-baseline',
+      testMatch: /setup\/leave-baseline\.setup\.ts$/,
+      teardown: 'leave-restore',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'leave-restore',
+      testMatch: /setup\/leave-restore\.teardown\.ts$/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'leave-flow',
+      testMatch: LEAVE_FLOW,
+      dependencies: ['leave-baseline'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      /* Everything else (probes, BUG-001, unit checks), run by path. The flow specs belong to leave-flow only. */
       name: 'chromium',
+      testIgnore: LEAVE_FLOW,
       use: { ...devices['Desktop Chrome'] },
     },
   ],

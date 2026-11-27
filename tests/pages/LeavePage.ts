@@ -30,6 +30,24 @@ export class LeavePage {
   }
 
   /** The big "N days left" figure on the card whose badge is exactly "Annual leave". */
+  /** Every row on My Requests (all table pages) whose text says Pending. Read only: clicks only the pager. */
+  async pendingRows(): Promise<string[]> {
+    const rows = this.page.getByRole('row');
+    await rows.nth(1).waitFor();
+    const pending: string[] = [];
+    for (;;) {
+      const texts = (await rows.allInnerTexts()).slice(1).map((t) => t.replace(/\s+/g, ' ').trim());
+      pending.push(...texts.filter((t) => /\bPending\b/.test(t)));
+      const next = this.page.locator('.ant-pagination-next:not(.ant-pagination-disabled)');
+      if ((await next.count()) === 0) return pending;
+      await next.click();
+      await this.page.waitForFunction((prev) => {
+        const r = document.querySelectorAll('tbody tr');
+        return r.length > 0 && (r[0] as HTMLElement).innerText.replace(/\s+/g, ' ').trim() !== prev;
+      }, texts[0]);
+    }
+  }
+
   async annualBalance(): Promise<number> {
     // shortcut: the card has no role. Innermost div with the exact badge and "days left" that holds no other card.
     const card = this.page

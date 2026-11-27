@@ -1,8 +1,11 @@
 import { test, expect } from '../fixtures';
 import { requireTestRole } from '../setup/orgSetup';
+import { applyOrgStateIn, BASELINE } from '../setup/flowState';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
 import { USERS, leaveDate, uniqueReason } from '../support/testData';
+
+test.beforeAll(async ({ browser }) => applyOrgStateIn(browser, BASELINE));
 
 test('Scenario B: Supervisor rejects a half day of Annual leave', async ({ page, asUser }) => {
   await requireTestRole(page, 'hr_admin', 'Scenario B'); // read only, stops before any request
