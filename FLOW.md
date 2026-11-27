@@ -15,6 +15,16 @@
 - Department change is limited to Engineering's head field (Head <-> none). Contract change is limited to Approval Flow's current contract Manager field (Supervisor <-> none). Role change is limited to Test's EK Demo Services role (HR Admin <-> Employee); Test is never left with zero roles.
 - These three settings are the only exception to "never change users, employees, departments or settings" below, and each is read before any change.
 - Unit check: tests/setup/orgSetup.guard.spec.ts calls each helper with out-of-scope targets and expects a ScopeError before the page is used.
+- Narrowed override (agreed 27 Nov 2026): tests may change only these three settings, only for these test users, and must read each value first and change it only if it differs.
+- Test is never left with zero roles. For Scenario E, Test's role is swapped from HR Admin to Employee, never removed; restore swaps it back to HR Admin. (A user with no role lands on /onboarding and cannot be impersonated.)
+- assertActiveTenant is NOT confirmed yet: where the UI shows the active tenant name is still unknown, so the helper always throws and no helper can write.
+- Test's role can only be changed on Platform > Users > Test > three-dot > "Add to Tenant" ("Assign Test to Tenant": Tenant, Role (Owner, Admin, HR Admin, Finance, Manager, Employee), "Counts as staff", OK). There is no known screen inside the tenant. Until reassigning is shown to change the role in place, tests do not change Test's role: a preflight reads it and stops the run if it is wrong for the step.
+
+## Org setup screens (confirmed from screenshots, 27 Nov 2026, as Owner)
+- Contract manager: /hr/contracts, "Edit Contract" dialog. Fields: Employee ("Employee", emp 001 = Approval Flow), Manager (combobox "Search and select manager...", list "This company" with name and email per option), Contract Type, Department, Designation, Start Date, End Date. Pick the manager by email. The list also holds non-test people (Hari Shrestha, Maya Gurung): never pick them.
+- Contract end date: the End Date field in the same dialog. Dec 18, 2026 as of 27 Nov (being extended by hand).
+- Department head: /hr/departments, pencil icon on the Engineering row opens "Edit Engineering". Field "Head of department (optional)" ("Search and select employee..."), buttons Cancel and OK.
+- Not yet confirmed: the Edit Contract save button, how to find Approval Flow's current contract row, how to clear the Manager and Head fields.
 
 ## Test organisation and safety rules
 - Test organisation: EK Demo Services (tenant slug: ekdemo-services). Never use any other org.
@@ -30,7 +40,7 @@
 - Platform > Users (/platform/users) lists users with columns Name, Tenants, Status, Last Login, Actions (three-dot menu). It has a search box and Status and Tenant filters.
 - Row order changes. Always find a user with the search box, by email, never by row position.
 - Three-dot menu options: Login as user, Add to Tenant, Email, Reset Password, Suspend.
-- Tests may ONLY click "Login as user". Never click Add to Tenant, Email, Reset Password or Suspend, and never change any user's role or tenant.
+- Tests may ONLY click "Login as user". Never click Add to Tenant, Email, Reset Password or Suspend, and never change any user's role or tenant. (Only exception: the Hard scope settings above. Test's role is not one of them until the Platform role change is proven safe.)
 - Hovering a tenant chip shows the user's role in that org, for example "EK Demo Services (hr_admin)".
 - Test users (all in tenant ekdemo-services, all active):
   - Owner: owner@saishreechand.com.np (role tenant_owner) = the Admin/Owner
@@ -60,9 +70,9 @@ Any approver with "Refer to HR" can also hand the decision to HR (Scenario D1).
 "Not available" means: <how the ERP decides, e.g. inactive / out of office / delegate. Avoid "on approved leave", which is circular>
 - Scenario C and D1 setup (by hand, 26 Nov 2026): Approval Flow's contract has NO manager (Supervisor removed). The request then goes to the Dept Head.
 - Scenario D2 setup (by hand, 26 Nov 2026): Approval Flow's contract has NO manager AND Engineering has NO head (Head removed). The request then goes to the HR Admin.
-- Scenario E setup (by hand, 26 Nov 2026): Approval Flow's contract has NO manager, Engineering has NO head AND Test has NO HR Admin role. The request then goes to the Admin/Owner.
+- Scenario E setup (by hand, 26 Nov 2026): Approval Flow's contract has NO manager, Engineering has NO head AND Test has NO HR Admin role. The request then goes to the Admin/Owner. From 27 Nov, Test gets the Employee role instead of no role.
 - Restore after Scenarios C, D1, D2 and E, by hand: set the manager on Approval Flow's contract back to Supervisor, set Engineering's head back to Head, and give Test the HR Admin role again. Do not run Scenario A or B until all three are done.
-- The tests never make anyone unavailable or restore them. All of it is done by hand before and after the run.
+- Planned (branch test/leave-full-flow): tests/setup/orgSetup.ts sets the manager and the head itself; Test's role stays a manual step checked by a preflight.
 
 ## Visibility rule
 A leave request goes to the current responsible approver, who gets the "New Leave Request" notification.
@@ -144,7 +154,7 @@ Automated run of Scenario E (26 Nov 2026, passed): with no manager on the contra
 - Someone must top up the employee's balance by hand when it runs low: <how>
 
 ## What every scenario must verify
-1. Employee applies (Annual leave, Half day, future weekday, unique timestamped reason) and sees the toast "Leave request created successfully".
+1. Employee applies (Annual leave, Half day, working day at least 3 working days ahead, unique timestamped reason) and sees the toast "Leave request created successfully".
 2. The responsible approver gets a "New Leave Request" notification (the bell count goes up). The Admin/Owner and HR Admin do NOT when someone else on the reporting line is the approver.
 3. The responsible approver finds the request by searching the unique reason: on Leave > Team Requests for Supervisor and Head, on All Requests for HR Admin and Owner.
 4. Known bug check: the request should also be in the approver's Approvals Inbox. Put this in a SEPARATE test marked as an expected failure (test.fail) with the note BUG-001, so it does not block the rest.
@@ -173,7 +183,10 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 
 ## Test rules
 - Use a unique reason per run, e.g. "Auto test <timestamp>", and find the request by that text.
-- Use a future weekday, moved forward each run, so a leftover request cannot block the next one. Date offsets per scenario: A = 0, BUG-001 = 1, B = 2, C = 3, D1 = 4, D2 = 5, E = 6. Shift all of them with LEAVE_DAY_OFFSET when a date is already taken.
+- Date rule (27 Nov 2026): working days are Sunday to Friday (Saturday off), and a leave date is at least 3 working days after today (policy POL-HR-002 2.8). The old "Monday to Thursday, at least 7 days ahead" rule was only our own buffer. Probe (tests/probes/date-probe.spec.ts, 27 Nov): the ERP accepted a date 3 working days ahead (Dec 1) and a Sunday (Dec 6, counted 0.5). Saturdays, shorter notice and past dates were not probed.
+- Two half-day slots per date: the ERP accepted a Morning ("0.5 (AM)") and an Afternoon ("0.5 (PM)") request on the same date (Dec 16, probe, both cancelled). The planned free-date preflight counts each Morning and Afternoon slot separately and treats Pending and Approved requests as taken.
+- Dates must fall on or before Approval Flow's contract end date. The planned preflight prints how many free slots are left and fails with "extend Approval Flow's contract" when there are not enough.
+- Date offsets per scenario: A = 0, BUG-001 = 1, B = 2, C = 3, D1 = 4, D2 = 5, E = 6. Shift all of them with LEAVE_DAY_OFFSET when a date is already taken.
 - Scenario C opt-in peek-only mode: C_PEEK_ONLY=1 stops after the four visibility checks and cancels the request, so no balance is spent. Default is a full run with Head approving.
 - Clean up after each run: cancel the test's own request if it is still pending, and restore any "unavailable" status.
 - Use getByRole / getByLabel locators, page objects, and no fixed waits.
