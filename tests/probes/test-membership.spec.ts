@@ -22,5 +22,9 @@ test('Probe: Test membership in EK Demo Services (read only)', async ({ page }) 
     console.log(`Row ${i + 1}: ${JSON.stringify(cells)}`);
     console.log(`Row ${i + 1} switches: ${JSON.stringify(await rows.nth(i).getByRole('switch').evaluateAll((els) => els.map((e) => e.getAttribute('aria-checked'))))}`);
   }
+  const all = await panel.getByRole('row').filter({ has: page.getByRole('cell') }).evaluateAll((trs) =>
+    trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => (td.textContent ?? '').trim()).filter((_, i) => i === 2 || i === 3).join(' / ')),
+  );
+  console.log(`All members, Roles / Type: ${JSON.stringify(all)}`);
   console.log(`Rows matching testuser@ekrasunya.cloud: ${await panel.getByRole('row').filter({ hasText: 'testuser@ekrasunya.cloud' }).count()}`);
 });

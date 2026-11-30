@@ -1,20 +1,21 @@
 import { test, expect } from '../fixtures';
 import { requireTestRole } from '../setup/orgSetup';
-import { applyOrgStateIn, NO_MANAGER_NO_HEAD, testRoleIn } from '../setup/flowState';
+import { applyOrgStateIn, NO_MANAGER_NO_HEAD, setTestRoleIn } from '../setup/flowState';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel } from '../pages/NotificationsPanel';
 import { USERS, uniqueReason } from '../support/testData';
 import { planSlot } from '../support/slots';
 
-// Setup (beforeAll, also when run alone): Approval Flow's contract has NO manager, Engineering has NO head; Test's role is employee (set by hand on Platform),
-// so the request should go to the Owner.
+// Setup (beforeAll, also when run alone): Test's role becomes employee (setTestRole on Platform), Approval Flow's contract
+// has NO manager, Engineering has NO head, so the request should go to the Owner. afterAll puts Test back to hr_admin
+// even when E fails; leave-restore does it again if the run dies in between.
 test.beforeAll(async ({ browser }) => {
-  // Test's role is still changed by hand on Platform: skip E loudly unless Test is already employee.
-  const role = await testRoleIn(browser);
-  const why = `Test is ${role}, swap to employee on Platform to run E`;
-  if (role !== 'employee') console.log(`SKIPPED Scenario E: ${why}`); // the list reporter shows a skip without its reason
-  test.skip(role !== 'employee', why);
+  await setTestRoleIn(browser, 'employee');
   await applyOrgStateIn(browser, NO_MANAGER_NO_HEAD);
+});
+
+test.afterAll(async ({ browser }) => {
+  await setTestRoleIn(browser, 'hr_admin');
 });
 
 test('Scenario E: nobody on the reporting line, Owner approves a half day of Annual leave', async ({ page, asUser }) => {

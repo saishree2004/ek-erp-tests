@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { USERS, type TestUser } from '../support/testData';
-import { ScopeError, readTenantRole, setContractManager, setDeptHead, setHrAdminRole } from './orgSetup';
+import { ScopeError, readMembership, readTenantRole, setContractManager, setDeptHead, setTestRole, type TestRole } from './orgSetup';
 
 // Unit check, no browser: every helper must reject an out-of-scope target before it touches the page.
 // The fake page throws on any use, so a helper that reached the page fails with a different error.
@@ -20,11 +20,16 @@ const cases: [string, () => Promise<void>][] = [
   ['setDeptHead: head not on the list', () => setDeptHead(untouchablePage, 'Engineering', outsider)],
   ['setDeptHead: other department', () => setDeptHead(untouchablePage, 'Sales', null)],
   ['setDeptHead: allowed user, wrong head', () => setDeptHead(untouchablePage, 'Engineering', USERS.supervisor)],
-  ['setHrAdminRole: user not on the list', () => setHrAdminRole(untouchablePage, outsider, true)],
-  ['setHrAdminRole: allowed user, not Test', () => setHrAdminRole(untouchablePage, USERS.employee, false)],
+  ['setTestRole: user not on the list', () => setTestRole(untouchablePage, outsider, 'employee')],
+  ['setTestRole: allowed user, not Test', () => setTestRole(untouchablePage, USERS.employee, 'employee')],
+  ['setTestRole: Owner role', () => setTestRole(untouchablePage, USERS.hrAdmin, 'owner' as TestRole)],
+  ['setTestRole: Admin role', () => setTestRole(untouchablePage, USERS.hrAdmin, 'admin' as TestRole)],
+  ['setTestRole: Owner option label', () => setTestRole(untouchablePage, USERS.hrAdmin, 'Owner' as TestRole)],
+  ['setTestRole: inherited key', () => setTestRole(untouchablePage, USERS.hrAdmin, 'toString' as TestRole)],
   ['readTenantRole: user not on the list', () => readTenantRole(untouchablePage, outsider).then(() => {})],
   ['readTenantRole: allowed user, not Test', () => readTenantRole(untouchablePage, USERS.owner).then(() => {})],
-  ['setHrAdminRole: other tenant', () => setHrAdminRole(untouchablePage, USERS.hrAdmin, true, 'EK Demo Trading')],
+  ['setTestRole: other tenant', () => setTestRole(untouchablePage, USERS.hrAdmin, 'employee', 'EK Demo Trading')],
+  ['readMembership: allowed user, not Test', () => readMembership(untouchablePage, USERS.owner).then(() => {})],
 ];
 
 for (const [name, call] of cases) {

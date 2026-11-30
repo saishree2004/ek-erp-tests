@@ -1,7 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 import { Impersonation } from '../pages/Impersonation';
 import { USERS } from '../support/testData';
-import { readContractManager, readDeptHead, readTenantRole, setContractManager, setDeptHead } from './orgSetup';
+import { readContractManager, readDeptHead, readTenantRole, setContractManager, setDeptHead, setTestRole, type TestRole } from './orgSetup';
 
 /** Org state per step of the leave flow: does Approval Flow's contract have a manager, does Engineering have a head. */
 export type OrgState = { manager: boolean; head: boolean };
@@ -36,11 +36,11 @@ export async function applyOrgStateIn(browser: Browser, state: OrgState): Promis
   }
 }
 
-/** Test's role in EK Demo Services, read on Platform (read only), for a beforeAll. */
-export async function testRoleIn(browser: Browser): Promise<string> {
+/** For a beforeAll/afterAll: sets Test's role on Platform as the superadmin (see setTestRole), on its own page. */
+export async function setTestRoleIn(browser: Browser, role: TestRole): Promise<void> {
   const page = await superadminPage(browser);
   try {
-    return await readTenantRole(page, USERS.hrAdmin);
+    await setTestRole(page, USERS.hrAdmin, role);
   } finally {
     await page.close();
   }

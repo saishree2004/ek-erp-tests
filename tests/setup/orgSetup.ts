@@ -1,15 +1,17 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { USERS, type TestUser } from '../support/testData';
 import { englishDates } from '../support/slots';
-import { closeSelectList } from '../support/antSelect';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { closeSelectList, openSelectList } from '../support/antSelect';
 
 /**
  * Org setup helpers for the leave flow. HARD SCOPE (see FLOW.md "Hard scope"):
  * - tenant EK Demo Services only; users Approval Flow, Supervisor, Test, Head, Owner only;
  * - contract: only Approval Flow's current contract, only its Manager field (Supervisor <-> none);
  * - department: only Engineering, only its head field (Head <-> none);
- * - role: only Test's EK Demo Services membership (HR Admin <-> Employee), never another membership.
- * Every helper checks the allowlist before it touches the page, and asserts the active tenant before any write.
+ * - role: only Test's EK Demo Services membership (HR Admin <-> Employee), never another membership, set on Platform
+ *   as the superadmin (setTestRole, the only superadmin write).
+ * Every helper checks the allowlist before it touches the page; tenant writes assert the active tenant first.
  */
 
 export const ALLOWED_TENANT = 'EK Demo Services';
@@ -210,12 +212,15 @@ export async function setDeptHead(page: Page, department: string, head: TestUser
   await setField(page, 'Engineering head', openDepartmentDialog, 'head_employee_id', 'OK', head);
 }
 
+/** Test's membership row on Users & Roles: "Roles" (e.g. hr_admin) and "Type" (Employee / No employee record). */
+export type Membership = { role: string; type: string };
+
 /**
- * Reads a user's roles in EK Demo Services from Platform > Tenants > EK Demo Services > "Users & Roles", a table
+ * Reads a user's EK Demo Services membership from Platform > Tenants > EK Demo Services > "Users & Roles", a table
  * with no controls in its rows (probe 27 Nov 2026). Only links and the tab are clicked. Run as the superadmin, not
- * while impersonating. (The Platform > Users chip has no role tooltip, and a "Remove from" x sits inside it.)
+ * while impersonating. Returns null when the user has no row (no membership). The row is matched by the exact email.
  */
-export async function readTenantRole(page: Page, user: TestUser): Promise<string> {
+export async function readMembership(page: Page, user: TestUser): Promise<Membership | null> {
   assertSame('role user', user, ROLE_USER);
   await page.goto('/platform/tenants');
   const tenantRow = page.getByRole('row').filter({ hasText: ALLOWED_TENANT_SLUG });
@@ -223,31 +228,175 @@ export async function readTenantRole(page: Page, user: TestUser): Promise<string
   await tenantRow.getByRole('link', { name: ALLOWED_TENANT, exact: true }).click();
   await page.getByRole('tab', { name: 'Users & Roles' }).click();
   const panel = page.getByRole('tabpanel', { name: 'Users & Roles' });
-  const row = panel.getByRole('row').filter({ hasText: user.email });
-  await expect(row).toHaveCount(1);
+  const dataRows = panel.getByRole('row').filter({ has: page.getByRole('cell') });
+  // The tenant always has its Owner, so an empty table is still loading, not "Test missing".
+  await expect(dataRows.first()).toBeVisible();
+  const exact = dataRows.filter({ has: page.getByText(user.email, { exact: true }) });
+  const loose = dataRows.filter({ hasText: user.email });
+  const [ne, nl] = [await exact.count(), await loose.count()];
+  if (ne === 0 && nl === 0) return null;
+  if (ne !== 1) throw new Error(`Users & Roles: ${ne} rows show exactly ${user.email} (${nl} contain it), expected one`);
   const headers = (await panel.getByRole('columnheader').allInnerTexts()).map((t) => t.trim());
-  const col = headers.indexOf('Roles');
-  if (col < 0) throw new Error(`No "Roles" column on Users & Roles, headers: ${headers.join(', ')}`);
-  return (await row.getByRole('cell').nth(col).innerText()).trim();
+  const [roleCol, typeCol] = [headers.indexOf('Roles'), headers.indexOf('Type')];
+  if (roleCol < 0 || typeCol < 0) throw new Error(`No "Roles" or "Type" column on Users & Roles, headers: ${headers.join(', ')}`);
+  const cells = exact.getByRole('cell');
+  return { role: (await cells.nth(roleCol).innerText()).trim(), type: (await cells.nth(typeCol).innerText()).trim() };
 }
 
-/** Preflight for option (ii): Test's role is changed by hand on Platform; stop the run if it is wrong for this step. */
+/** Test's role in EK Demo Services ("Roles" cell). Throws when Test has no membership there. */
+export async function readTenantRole(page: Page, user: TestUser): Promise<string> {
+  const m = await readMembership(page, user);
+  if (!m) throw new Error(`${user.email} has no membership in ${ALLOWED_TENANT}. Run npm run test:leave:restore.`);
+  return m.role;
+}
+
+/** Read-only preflight: stop the step if Test's role is wrong for it (setTestRole sets it; restore puts back hr_admin). */
 export async function requireTestRole(page: Page, want: 'hr_admin' | 'employee', step: string): Promise<void> {
   const got = await readTenantRole(page, ROLE_USER);
   if (got !== want) {
     throw new Error(
       `Preflight for ${step}: Test's role in ${ALLOWED_TENANT} is "${got}", this step needs "${want}". ` +
-        `Change it by hand on Platform > Users, then rerun.`,
+        `Run npm run test:leave:restore, then rerun.`,
     );
   }
   console.log(`Preflight for ${step}: Test's role in ${ALLOWED_TENANT} is ${got}`);
 }
 
-/** Test's EK Demo Services membership: HR Admin (true) or Employee (false). Never zero roles, never another membership. */
-export async function setHrAdminRole(page: Page, user: TestUser, hrAdmin: boolean, tenant = ALLOWED_TENANT): Promise<void> {
+export type TestRole = 'hr_admin' | 'employee';
+/** The only roles setTestRole may pick, by exact option text in "Assign Test to Tenant". Never Owner, Admin or anything else. */
+const ROLE_OPTIONS: Readonly<Record<TestRole, string>> = { hr_admin: 'HR Admin', employee: 'Employee' };
+const PLATFORM_NAME = 'Test'; // Test's name on Platform > Users ("Assign Test to Tenant")
+export const ROLE_BACKUP = '.auth/test-role-backup.json';
+/**
+ * Users & Roles "Type" -> the "Counts as staff" switch to re-add with. Only "Employee" (switch on) is known: Test was added
+ * with the switch on (30 Nov 2026) and reads "Employee"; the switch defaults to on. Any other Type stops setTestRole.
+ */
+const STAFF_BY_TYPE: Readonly<Record<string, boolean>> = { Employee: true };
+
+function assertTestRole(role: string): asserts role is TestRole {
+  if (!Object.hasOwn(ROLE_OPTIONS, role)) throw new ScopeError(`Out of scope: role "${role}" is not hr_admin or employee`);
+}
+
+type RoleBackup = { email: string; tenant: string; role: TestRole; type: string; savedAt: string };
+
+function staffFor(type: string): boolean {
+  if (!Object.hasOwn(STAFF_BY_TYPE, type)) throw new Error(`Test's Type is "${type}", only "Employee" is known; nothing changed`);
+  return STAFF_BY_TYPE[type];
+}
+
+function readBackup(): RoleBackup {
+  if (!existsSync(ROLE_BACKUP)) throw new Error(`Test has no ${ALLOWED_TENANT} membership and ${ROLE_BACKUP} is missing. Add Test by hand on Platform.`);
+  const b = JSON.parse(readFileSync(ROLE_BACKUP, 'utf8')) as RoleBackup;
+  if (b.email !== ROLE_USER.email || b.tenant !== ALLOWED_TENANT) throw new ScopeError(`Out of scope: ${ROLE_BACKUP} is for ${b.email} in ${b.tenant}`);
+  assertTestRole(b.role);
+  return b;
+}
+
+/** Platform > Users, Test's row matched by the exact email. Fails unless this is the superadmin's own session. */
+async function platformUserRow(page: Page): Promise<Locator> {
+  await page.goto('/platform/users');
+  await expect(page, 'Platform > Users needs the superadmin session').toHaveURL(/\/platform\/users/);
+  await expect(page.getByRole('button', { name: 'Exit', exact: true }), 'superadmin writes are never made while impersonating').toHaveCount(0);
+  await page.getByRole('textbox', { name: /search/i }).fill(ROLE_USER.email);
+  const row = page.getByRole('row').filter({ has: page.getByText(ROLE_USER.email, { exact: true }) });
+  await expect(row, `one Platform > Users row for ${ROLE_USER.email}`).toHaveCount(1);
+  return row;
+}
+
+/** Clicks the x on Test's EK Demo Services chip, found by its label in Test's row. Any confirm dialog stops it unclicked. */
+async function removeMembership(page: Page): Promise<void> {
+  const row = await platformUserRow(page);
+  const remove = row.getByRole('button', { name: `Remove from ${ALLOWED_TENANT}`, exact: true });
+  await expect(remove, `one "Remove from ${ALLOWED_TENANT}" in Test's row`).toHaveCount(1);
+  await remove.click();
+  const toast = page.getByText(`Removed from ${ALLOWED_TENANT}`, { exact: true });
+  const confirm = page.locator('.ant-popover:visible, .ant-modal-wrap:visible, [role="alertdialog"]:visible');
+  await expect(toast.or(confirm).first()).toBeVisible();
+  if (!(await toast.isVisible())) {
+    await page.screenshot({ path: 'test-results/unknown-remove-confirm.png' });
+    throw new Error(`Unknown dialog after "Remove from ${ALLOWED_TENANT}", nothing clicked: ${clean(await confirm.first().innerText())}`);
+  }
+  await expect(remove).toHaveCount(0);
+}
+
+/** "Add to Tenant" for Test: EK Demo Services, the exact role option, "Counts as staff" = staff, OK. */
+async function addMembership(page: Page, role: TestRole, staff: boolean): Promise<void> {
+  const row = await platformUserRow(page);
+  await row.getByRole('button').last().click(); // the three-dot menu is the last button in the row
+  await page.getByRole('menuitem', { name: 'Add to Tenant', exact: true }).click();
+  const dialog = page.getByRole('dialog').filter({ hasText: `Assign ${PLATFORM_NAME} to Tenant` });
+  await expect(dialog).toBeVisible();
+  try {
+    await pickExact(page, selectById(dialog, 'tenant_id'), 'tenant_id', ALLOWED_TENANT);
+    const label = ROLE_OPTIONS[role];
+    await pickExact(page, selectById(dialog, 'role_name'), 'role_name', label);
+    const shownRole = await readSelect(selectById(dialog, 'role_name'));
+    if (shownRole !== label || /^(owner|admin)$/i.test(shownRole)) throw new ScopeError(`Role shows ${JSON.stringify(shownRole)}, wanted "${label}"; not saved`);
+    const shownTenant = await readSelect(selectById(dialog, 'tenant_id'));
+    if (shownTenant !== ALLOWED_TENANT) throw new ScopeError(`Tenant shows ${JSON.stringify(shownTenant)}; not saved`);
+    const sw = dialog.locator('#is_employee');
+    if ((await sw.getAttribute('aria-checked')) !== String(staff)) await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', String(staff));
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+    await expect(dialog).toBeHidden();
+  } catch (err) {
+    await page.goto('/platform/users'); // closes the dialog without clicking in it
+    throw err;
+  }
+}
+
+/** Opens the select, types `text`, clicks the one option whose text is exactly `text`, and checks the field shows it. */
+async function pickExact(page: Page, select: Locator, id: string, text: string): Promise<void> {
+  await select.locator(`input#${id}`).click();
+  await select.locator(`input#${id}`).fill(text);
+  const options = openSelectList(page).locator('.ant-select-item-option').filter({ hasText: new RegExp(`^\\s*${text}\\s*$`) });
+  await expect(options, `exactly one "${text}" option`).toHaveCount(1);
+  await options.click();
+  await closeSelectList(page, text);
+  const shown = await readSelect(select);
+  if (shown !== text) throw new Error(`Field shows ${JSON.stringify(shown)} after picking "${text}"; not saved`);
+}
+
+/**
+ * Sets Test's role in EK Demo Services on Platform, as the superadmin. Platform has no role edit: the membership is
+ * removed (chip x) and added again (Add to Tenant). The only superadmin write in the suite.
+ * - before removing, Test's role and Type go to ROLE_BACKUP; the re-add uses that Type's "Counts as staff";
+ * - when Test has no membership (a run killed between remove and add), it adds from ROLE_BACKUP's Type;
+ * - reads back from Users & Roles; retries the add up to 3 times while Test is missing; a wrong role read back stops it.
+ * FORCE_FAIL=after-remove stops right after the remove, to prove npm run test:leave:restore re-adds Test.
+ */
+export async function setTestRole(page: Page, user: TestUser, role: TestRole, tenant = ALLOWED_TENANT): Promise<void> {
   assertSame('role user', user, ROLE_USER);
   assertAllowedTenant(tenant);
-  void hrAdmin;
-  await assertActiveTenant(page);
-  throw new Error('setHrAdminRole: on hold, the role screen is Platform only (Add to Tenant); waiting for a decision');
+  assertTestRole(role);
+  const before = await readMembership(page, user);
+  if (before?.role === role) {
+    console.log(`Test role: already ${role}, no change`);
+    return;
+  }
+  let type: string;
+  if (before) {
+    assertTestRole(before.role); // one known role only; never touch a membership holding anything else
+    staffFor(before.type);
+    const backup: RoleBackup = { email: user.email, tenant, role: before.role, type: before.type, savedAt: new Date().toISOString() };
+    writeFileSync(ROLE_BACKUP, JSON.stringify(backup, null, 2));
+    type = before.type;
+    await removeMembership(page);
+    if (process.env.FORCE_FAIL === 'after-remove') throw new Error('Forced failure right after the remove (FORCE_FAIL=after-remove)');
+  } else {
+    type = readBackup().type;
+    console.log(`Test role: no ${tenant} membership, re-adding from ${ROLE_BACKUP} (Type ${type})`);
+  }
+  const staff = staffFor(type);
+  for (let attempt = 1; ; attempt++) {
+    await addMembership(page, role, staff).catch((err) => console.log(`Test role: add attempt ${attempt} failed: ${err}`));
+    const after = await readMembership(page, user);
+    if (after) {
+      if (after.role !== role || after.type !== type) throw new Error(`Test role: wanted ${role} / ${type}, reads back ${after.role} / ${after.type}`);
+      console.log(`Test role: ${before?.role ?? 'none'} -> ${after.role} (Type ${after.type})`);
+      return;
+    }
+    if (attempt === 3) throw new Error(`Test is still missing from ${tenant} after 3 adds. Run npm run test:leave:restore or add Test by hand.`);
+    console.log(`Test role: Test missing after add attempt ${attempt}, retrying`);
+  }
 }
