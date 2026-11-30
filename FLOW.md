@@ -81,13 +81,17 @@ By design, the Admin/Owner and the HR Admin see every request under All Requests
 By design, the Department Head sees their department's (Engineering's) requests in Team Requests, with Approve, Reject and Refer to HR. A user who heads no department and manages nobody has no Team Requests tab.
 After "Refer to HR", the HR Admin gets "Leave Request Referred to HR".
 
+Confirmed requirements (lead, 30 Nov 2026; hard assertions in the specs):
+- R1. A Supervisor who is not the employee's manager cannot see the request (Team Requests: no row, or no tab) and is not notified. Checked in C, D2 and E; the Head off the reporting line is held to the same rule in D2 and E.
+- R2. After "Refer to HR", the Head sees "Pending With HR" with no Approve, Reject or Refer to HR buttons. Checked in D1.
+
 | Scenario | Responsible approver | Also sees it | Must NOT see it |
 |---|---|---|---|
 | A/B. Supervisor available | Supervisor | Admin/Owner, HR Admin (All Requests), Dept Head | (none) |
 | C. No manager on the contract | Dept Head | Admin/Owner, HR Admin (All Requests) | Supervisor |
 | D1. No manager, Head refers to HR | HR Admin (All Requests, not Team Requests) | Admin/Owner (All Requests), Dept Head (Team Requests, "Pending With HR", no buttons) | Supervisor (not checked in D1) |
 | D2. No manager, no Engineering head | HR Admin (All Requests only) | Admin/Owner (All Requests) | Supervisor, Dept Head (no Team Requests tab) |
-| E. No manager, no Engineering head, no HR Admin role | Admin/Owner (All Requests) | (none checked) | Supervisor, Dept Head (no Team Requests tab). Test has no role and cannot log in to the org (lands on /onboarding) |
+| E. No manager, no Engineering head, no HR Admin role | Admin/Owner (All Requests) | (none checked) | Supervisor, Dept Head (no Team Requests tab), Test (employee role in E: no row on All Requests or Team Requests) |
 
 Automated run of Scenario A (26 Nov 2026, passed): Supervisor found and approved the request. Owner saw it under All Requests with Approve and Reject. Head saw it Pending in Team Requests with Approve, Reject and Refer to HR (by design). HR Admin (Test) was checked on Team Requests only and did not see it there; the A test now checks All Requests instead (print only, not yet run). (The manual run on 25 Nov 2026 reported that Head saw nothing; the automated run showed otherwise.)
 
@@ -166,6 +170,13 @@ Automated run of Scenario E (26 Nov 2026, passed): with no manager on the contra
 7. The employee gets a notification: "Leave Request Approved" / "Your Annual leave request from <date> to <date> has been approved." (approve), "Leave Request Rejected" (reject).
 8. The employee's request status updates to "Approved" or "Rejected" (with "by Supervisor", "by Head", "by Test" or "by Owner").
 9. After the decision, the request is no longer Pending. Whether it also disappears for the Admin/Owner: <check>
+10. Balance: after an approval the Annual balance drops by exactly 0.5; after a rejection it is unchanged. At the end of the run (z-final) it equals the plan's start balance minus 0.5 per request this run actually got approved (not a fixed 2.5), and no request from this run is still Pending.
+
+## How a check reports
+- Notification baseline: before the submit, every user whose bell is checked gets a snapshot. Only items newer than it count (newSince in tests/pages/NotificationsPanel.ts, unit check tests/support/notifications.spec.ts), because notifications carry only the leave date and dates get reused across runs. A "must be notified" check polls 15 s for the exact title plus the date; a "must not be notified" check reads 3 times, 1.5 s apart, and fails on any new leave item.
+- Hard assertion: a confirmed requirement. A failure is a requirement mismatch.
+- Known bug (knownBug in tests/support/verdicts.ts): a soft check tagged with the bug ID. While the bug is present it passes and adds a "BUG-00x still present" annotation. When the bug is gone it fails with "BUG-00x appears fixed", so the check and Known issues get updated.
+- OPEN QUESTION (openQuestion in tests/support/verdicts.ts): print and annotate only, never fails. Waits for the lead's answer.
 
 ## Scenarios (build and stabilise in this order)
 A. Supervisor available -> approve (automated, passed 26 Nov 2026)
@@ -179,10 +190,13 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 - Weekends / holidays: are they counted in the leave duration?
 - Balance top-up: who tops up the employee's balance, and how.
 - The error text shown when a request overlaps an Approved one.
-- Owner sees "Cancel leave" on an Approved request (D1, D2). Is an admin allowed to cancel approved leave? Asking the lead. Tests never click it.
+- OPEN QUESTION: Owner sees "Cancel leave" on an Approved request (D1, D2). Is an admin allowed to cancel approved leave? Asking the lead. Tests never click it.
+- OPEN QUESTION: in A, the Head sees Approve, Reject and Refer to HR on Team Requests while the Supervisor is the approver. May the Head act on it?
+- OPEN QUESTION: in D1 and D2, HR Admin does not see the request on Team Requests, only on All Requests. Intended?
+- OPEN QUESTION: in the Nov 27 runs the ERP accepted and approved leave on Dec 25 (Christmas, a Nepal public holiday) and charged 0.5 days. Is the holiday calendar missing it, or does leave not check holidays?
 - Can the employee cancel a "Pending With HR" request? Cleanup prints the row when it is not plain "Pending", so a left request shows in the output.
 - Is the "Note for HR" text shown to HR or the employee anywhere?
-- Is /onboarding the intended landing page for a tenant user with no role, or should the ERP block "Login as user" for them?
+- OPEN QUESTION: is /onboarding the intended landing page for a tenant user with no role, or should the ERP block "Login as user" for them?
 
 ## Test rules
 - STANDING RULE (27 Nov 2026): never run anything that creates or approves leave (npm run test:leave, scenario specs, BUG-001, probes that submit) without asking the user first and saying how much balance it will use. Read-only checks (npm run test:leave:plan, read-only probes), type-checks, unit checks and test lists need no ask.
@@ -200,10 +214,9 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 - Save traces and screenshots on failure.
 
 ## Known issues
-- BUG-001: Supervisor's Approvals Inbox is empty although a New Leave Request notification and a pending request exist. See the bug report doc "EK ERP leave approval - bug reports".
-- BUG-002: the Owner is notified while someone is on the reporting line. Seen on a referral (D1: "Leave Request Referred to HR", also in older referrals) and on a new request (D2: "New Leave Request" while HR Admin is the approver), 26 Nov 2026. Bug, being logged.
+- BUG-001: the approver's Approvals Inbox is empty although a New Leave Request notification and a pending request exist. Supervisor (A, separate BUG-001 test) and Head (C: "Nothing is waiting on you." while the request is Pending in Head's Team Requests). C checks it as a knownBug. See the bug report doc "EK ERP leave approval - bug reports".
+- BUG-002: the Owner is notified while someone is on the reporting line. Seen on a referral (D1: "Leave Request Referred to HR", also in older referrals) and on a new request (D2: "New Leave Request" while HR Admin is the approver), 26 Nov 2026. Bug, being logged. D1 and D2 check it as a knownBug after approval.
 - Not yet logged: Head's "Pending Requests" stat card shows 0 while Head's Team Requests tab lists a Pending row.
-- Not yet logged: in Scenario C, Head's Approvals Inbox is empty ("Nothing is waiting on you.") while Head got the New Leave Request notification and the request is Pending in Head's Team Requests.
 
 ## Playwright config requirements
 - One worker, tests run in order, Chrome only (the flow shares the same users, so parallel runs collide).

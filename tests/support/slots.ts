@@ -97,13 +97,15 @@ export function allocateSlots(
 // Gitignored. Written by the leave-plan project, read by the flow specs of the same run only.
 const PLAN_FILE = '.auth/leave-plan.json';
 
-export function savePlan(allocation: Allocation): void {
-  writeFileSync(PLAN_FILE, JSON.stringify({ runStart: process.env.LEAVE_RUN_START, ...allocation }, null, 2));
+export function savePlan(allocation: Allocation, balance: number): void {
+  writeFileSync(PLAN_FILE, JSON.stringify({ runStart: process.env.LEAVE_RUN_START, balance, ...allocation }, null, 2));
 }
 
-/** The slot leave-plan picked for this spec in this run. Refuses a missing plan or one from another run. */
-export function planSlot(name: FlowSlot): LeaveSlot {
-  let plan: { runStart?: string; slots?: Record<string, { date: string; display: string; period: HalfDay }> };
+type SavedPlan = { runStart?: string; balance?: number; slots?: Record<string, { date: string; display: string; period: HalfDay }> };
+
+/** This run's plan. Refuses a missing plan or one from another run. */
+function readPlan(): SavedPlan {
+  let plan: SavedPlan;
   try {
     plan = JSON.parse(readFileSync(PLAN_FILE, 'utf8'));
   } catch {
@@ -112,7 +114,19 @@ export function planSlot(name: FlowSlot): LeaveSlot {
   if (plan.runStart !== process.env.LEAVE_RUN_START) {
     throw new Error(`The leave plan is from another run (${plan.runStart}). Run with "npm run test:leave" so leave-plan picks fresh dates.`);
   }
-  const slot = plan.slots?.[name];
+  return plan;
+}
+
+/** The slot leave-plan picked for this spec in this run. */
+export function planSlot(name: FlowSlot): LeaveSlot {
+  const slot = readPlan().slots?.[name];
   if (!slot) throw new Error(`The leave plan has no slot for ${name}.`);
   return { date: new Date(slot.date), display: slot.display, period: slot.period };
+}
+
+/** The Annual leave balance leave-plan read at the start of this run. */
+export function planBalance(): number {
+  const { balance } = readPlan();
+  if (typeof balance !== 'number' || !Number.isFinite(balance)) throw new Error('The leave plan has no balance. Rerun with "npm run test:leave".');
+  return balance;
 }

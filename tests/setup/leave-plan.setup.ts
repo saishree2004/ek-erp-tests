@@ -29,5 +29,5 @@ test('Leave flow plan: free dates and balance (read only)', async ({ page, asUse
   if (!(balance >= MIN_ANNUAL_BALANCE)) {
     throw new Error(`Annual leave balance is ${balance} days, the flow needs at least ${MIN_ANNUAL_BALANCE}. Top up Approval Flow's Annual leave, then rerun.`);
   }
-  savePlan(plan);
+  savePlan(plan, balance);
 });

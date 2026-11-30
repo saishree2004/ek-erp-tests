@@ -92,12 +92,20 @@ export class LeavePage {
   }
 
   /** 1.5 by default, so at least 1.0 is left after a half day is approved. */
-  async requireAnnualBalance(min = 1.5) {
+  async requireAnnualBalance(min = 1.5): Promise<number> {
     const balance = await this.annualBalance();
     console.log(`Annual leave balance: ${balance} days`);
     if (balance < min) {
       throw new Error(`Annual leave balance is ${balance} days, under the ${min.toFixed(1)} minimum. Top it up by hand and rerun.`);
     }
+    return balance;
+  }
+
+  /** The Annual leave balance must equal `expected` (half days, so compared to 2 decimals). */
+  async expectBalance(expected: number, label: string): Promise<void> {
+    const balance = await this.annualBalance();
+    console.log(`Annual leave balance ${label}: ${balance} days (expected ${expected})`);
+    expect(balance, `Annual leave balance ${label}`).toBeCloseTo(expected, 2);
   }
 
   /** Annual leave, Half day (Morning unless told otherwise), one date, own reason. Ends on the success toast. */
@@ -204,6 +212,30 @@ export class LeavePage {
     const buttons = (await row.first().getByRole('button').allInnerTexts()).map((b) => b.trim()).filter(Boolean);
     console.log(`${who}: ${tabName}: ${n} row(s), buttons: ${buttons.join(' | ') || '(none)'}`);
     return buttons;
+  }
+
+  /** Must see: the row shows on the tab with every button in `buttons`. Returns all its buttons. */
+  async expectSees(reason: string, who: string, tabName: 'Team Requests' | 'All Requests', buttons: readonly string[]): Promise<string[]> {
+    const shown = await this.peek(reason, who, tabName);
+    if (!shown) throw new Error(`${who} cannot find ${reason} on ${tabName}`);
+    const missing = buttons.filter((b) => !shown.includes(b));
+    if (missing.length) throw new Error(`${who}: ${tabName}: ${reason} has no ${missing.join(', ')} (buttons: ${shown.join(' | ') || 'none'})`);
+    return shown;
+  }
+
+  /** Must not see: the tab is missing for this user, or searching the reason shows no row (expectNoRow). */
+  async expectCannotSee(reason: string, who: string, tabName: 'Team Requests' | 'All Requests'): Promise<void> {
+    await this.goto();
+    // shortcut: tabs render after their data loads; a tab still missing after 5 s counts as no access (same wait peek used). A slower tab would read as "cannot see".
+    const hasTab = await this.page.getByRole('tab', { name: tabName }).waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    if (!hasTab) {
+      console.log(`${who}: ${tabName}: tab not found (cannot see)`);
+      return;
+    }
+    await this.tab(tabName);
+    await this.search(reason);
+    await this.expectNoRow(reason);
+    console.log(`${who}: ${tabName}: no row (cannot see)`);
   }
 
   /** Clicks "Refer to HR" on the test's own row. Any dialog: screenshot, print title, fields and buttons, click nothing, stop. */
