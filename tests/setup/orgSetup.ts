@@ -303,19 +303,32 @@ async function platformUserRow(page: Page): Promise<Locator> {
   return row;
 }
 
-/** Clicks the x on Test's EK Demo Services chip, found by its label in Test's row. Any confirm dialog stops it unclicked. */
+/** The only confirm setTestRole may click in (probe 30 Nov 2026), compared as whole text including its buttons. */
+const REMOVE_CONFIRM_TEXT =
+  `Remove ${ROLE_USER.email} from ${ALLOWED_TENANT}? Their roles there are removed and their user there is set inactive. ` +
+  `A platform admin can still open the tenant. Cancel Remove`;
+
+/**
+ * Clicks the x on Test's EK Demo Services chip, found by its label in Test's row, then "Remove" in the confirm only when
+ * the confirm's text is exactly REMOVE_CONFIRM_TEXT. Any other dialog: screenshot, print, click nothing, throw.
+ */
 async function removeMembership(page: Page): Promise<void> {
   const row = await platformUserRow(page);
   const remove = row.getByRole('button', { name: `Remove from ${ALLOWED_TENANT}`, exact: true });
   await expect(remove, `one "Remove from ${ALLOWED_TENANT}" in Test's row`).toHaveCount(1);
   await remove.click();
-  const toast = page.getByText(`Removed from ${ALLOWED_TENANT}`, { exact: true });
   const confirm = page.locator('.ant-popover:visible, .ant-modal-wrap:visible, [role="alertdialog"]:visible');
-  await expect(toast.or(confirm).first()).toBeVisible();
-  if (!(await toast.isVisible())) {
+  await expect(confirm.first()).toBeVisible();
+  const n = await confirm.count();
+  const text = clean(await confirm.first().innerText());
+  if (n !== 1 || text !== REMOVE_CONFIRM_TEXT) {
     await page.screenshot({ path: 'test-results/unknown-remove-confirm.png' });
-    throw new Error(`Unknown dialog after "Remove from ${ALLOWED_TENANT}", nothing clicked: ${clean(await confirm.first().innerText())}`);
+    throw new Error(`Unknown dialog after "Remove from ${ALLOWED_TENANT}" (${n} open), nothing clicked: ${text}`);
   }
+  const ok = confirm.getByRole('button', { name: 'Remove', exact: true });
+  await expect(ok, 'one "Remove" button in the confirm').toHaveCount(1);
+  await ok.click();
+  await expect(page.getByText(`Removed from ${ALLOWED_TENANT}`, { exact: true })).toBeVisible();
   await expect(remove).toHaveCount(0);
 }
 
