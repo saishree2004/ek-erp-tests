@@ -5,7 +5,7 @@ import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel, type Notification } from '../pages/NotificationsPanel';
 import { dayKey, USERS, uniqueReason } from '../support/testData';
 import { planSlot } from '../support/slots';
-import { openQuestion } from '../support/verdicts';
+import { knownBugIfPresent, openQuestion } from '../support/verdicts';
 
 test.beforeAll(async ({ browser }) => applyOrgStateIn(browser, BASELINE));
 
@@ -18,10 +18,12 @@ test('Scenario A: Supervisor approves a half day of Annual leave', async ({ page
   const notifications = new NotificationsPanel(page);
   console.log(`Leave date: ${day.display} ${day.period}, reason: ${reason}`);
 
-  let supervisorBefore: Notification[] = [];
-  await asUser(USERS.supervisor, 'notification baseline (read only)', async () => {
-    supervisorBefore = await notifications.snapshot(USERS.supervisor.name);
-  });
+  const before: Record<string, Notification[]> = {};
+  for (const user of [USERS.supervisor, USERS.hrAdmin, USERS.owner]) {
+    await asUser(user, 'notification baseline (read only)', async () => {
+      before[user.name] = await notifications.snapshot(user.name);
+    });
+  }
 
   let submitted = false;
   let approved = false;
@@ -41,10 +43,11 @@ test('Scenario A: Supervisor approves a half day of Annual leave', async ({ page
       await leave.gotoTeamRequests();
       await leave.search(reason);
       await expect(await leave.expectOneRow(reason)).toContainText('Pending');
-      await notifications.expectNew(USERS.supervisor.name, supervisorBefore, 'New Leave Request', ymd);
+      await notifications.expectNew(USERS.supervisor.name, before[USERS.supervisor.name], 'New Leave Request', ymd);
     });
 
-    await asUser(USERS.owner, 'sees the request on All Requests', async () => {
+    // By design (row 6): the Owner is not notified while the Supervisor is the approver. If it is, that is BUG-002.
+    await asUser(USERS.owner, 'sees the request on All Requests, not notified', async () => {
       await leave.goto();
       await leave.tab('All Requests');
       await leave.search(reason);
@@ -53,6 +56,8 @@ test('Scenario A: Supervisor approves a half day of Annual leave', async ({ page
       // Visibility only. The Owner never clicks Approve or Reject.
       await expect(row.getByRole('button', { name: 'Approve' })).toBeVisible();
       await expect(row.getByRole('button', { name: 'Reject' })).toBeVisible();
+      const items = await notifications.watchNew(USERS.owner.name, before[USERS.owner.name]);
+      knownBugIfPresent('BUG-002', items.some((t) => t.includes(ymd)), 'Owner notified while the Supervisor is the approver (A)');
     });
 
     // By design: Head sees Engineering's requests on Team Requests. Whether Head may act while the Supervisor is the approver is open. Click nothing.
@@ -69,9 +74,10 @@ test('Scenario A: Supervisor approves a half day of Annual leave', async ({ page
       if (shown.length) openQuestion(`Head sees ${shown.join(', ')} on Team Requests while the Supervisor is the approver (A). May the Head act on it?`);
     });
 
-    // By design: HR Admin sees every request on All Requests, with Approve and Reject while it is pending.
-    await asUser(USERS.hrAdmin, 'sees the request on All Requests', async () => {
+    // By design: HR Admin sees every request on All Requests, with Approve and Reject while it is pending, and is not notified (row 6).
+    await asUser(USERS.hrAdmin, 'sees the request on All Requests, not notified', async () => {
       await leave.expectSees(reason, USERS.hrAdmin.name, 'All Requests', ['Approve', 'Reject']);
+      await notifications.expectNoNew(USERS.hrAdmin.name, before[USERS.hrAdmin.name]);
     });
 
     await asUser(USERS.supervisor, 'approves the request', async () => {

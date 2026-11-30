@@ -178,8 +178,25 @@ export class LeavePage {
     return row;
   }
 
-  /** Absent check: 3 polls in a row, 1 s apart, with no matching row. A match resets the streak and fails at timeout. */
+  /**
+   * Positive anchor before any absence check: the table's Status header is visible, then no loading spinner on 3 polls in a row
+   * (500 ms apart; /notifications showed no spinner for its first 0.5 s, then a spinner over a placeholder). A timeout fails the
+   * test; it never reads as "no row".
+   * shortcut: antd also shows a "No data" row while loading, so the spinner is the only loaded signal; a load that starts more than
+   * 1.5 s after the header shows would slip through. If that ever happens, anchor on the table's API response instead.
+   */
+  async expectTableLoaded(what: string) {
+    await expect(this.page.getByRole('columnheader', { name: 'Status' }).first(), `${what}: table header (page loaded)`).toBeVisible();
+    const spinner = this.page.locator('.ant-table .ant-spin-spinning');
+    let streak = 0;
+    await expect
+      .poll(async () => (streak = (await spinner.count()) === 0 ? streak + 1 : 0), { message: `${what}: table still loading`, intervals: [500], timeout: 20_000 })
+      .toBeGreaterThanOrEqual(3);
+  }
+
+  /** Absent check: table loaded first (expectTableLoaded), then 3 polls in a row, 1 s apart, with no matching row. A match resets the streak and fails at timeout. */
   async expectNoRow(reason: string) {
+    await this.expectTableLoaded(`no row with reason ${reason}`);
     let streak = 0;
     await expect
       .poll(
@@ -223,16 +240,23 @@ export class LeavePage {
     return shown;
   }
 
-  /** Must not see: the tab is missing for this user, or searching the reason shows no row (expectNoRow). */
+  /**
+   * Must not see: the tab is missing for this user, or searching the reason shows no row (expectNoRow).
+   * The tab set is read only after a positive anchor: the tab list shows a tab and the default tab's table has loaded.
+   * Any timeout fails; nothing is read as "cannot see" because it did not appear in time.
+   */
   async expectCannotSee(reason: string, who: string, tabName: 'Team Requests' | 'All Requests'): Promise<void> {
     await this.goto();
-    // shortcut: tabs render after their data loads; a tab still missing after 5 s counts as no access (same wait peek used). A slower tab would read as "cannot see".
-    const hasTab = await this.page.getByRole('tab', { name: tabName }).waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    await expect(this.page.getByRole('tab').first(), `${who}: Leave tabs rendered`).toBeVisible();
+    await this.expectTableLoaded(`${who}: default Leave tab`);
+    // shortcut: assumes every tab is decided once the default table has loaded; if a tab ever appears later than that, anchor on its API response.
+    const hasTab = (await this.page.getByRole('tab', { name: tabName }).count()) > 0;
     if (!hasTab) {
       console.log(`${who}: ${tabName}: tab not found (cannot see)`);
       return;
     }
     await this.tab(tabName);
+    await this.expectTableLoaded(`${who}: ${tabName}`);
     await this.search(reason);
     await this.expectNoRow(reason);
     console.log(`${who}: ${tabName}: no row (cannot see)`);

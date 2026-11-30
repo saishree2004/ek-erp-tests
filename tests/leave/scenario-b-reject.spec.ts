@@ -3,8 +3,9 @@ import { requireTestRole } from '../setup/orgSetup';
 import { applyOrgStateIn, BASELINE } from '../setup/flowState';
 import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel, type Notification } from '../pages/NotificationsPanel';
-import { USERS, uniqueReason } from '../support/testData';
+import { dayKey, USERS, uniqueReason } from '../support/testData';
 import { planSlot } from '../support/slots';
+import { knownBugIfPresent } from '../support/verdicts';
 
 test.beforeAll(async ({ browser }) => applyOrgStateIn(browser, BASELINE));
 
@@ -12,9 +13,17 @@ test('Scenario B: Supervisor rejects a half day of Annual leave', async ({ page,
   await requireTestRole(page, 'hr_admin', 'Scenario B'); // read only, stops before any request
   const reason = uniqueReason();
   const day = planSlot('B'); // picked by leave-plan for this run
+  const ymd = dayKey(day.date); // notifications carry only the date, so they are compared against a baseline taken before the submit
   const leave = new LeavePage(page);
   const notifications = new NotificationsPanel(page);
   console.log(`Leave date: ${day.display} ${day.period}, reason: ${reason}`);
+
+  const before: Record<string, Notification[]> = {};
+  for (const user of [USERS.hrAdmin, USERS.owner]) {
+    await asUser(user, 'notification baseline (read only)', async () => {
+      before[user.name] = await notifications.snapshot(user.name);
+    });
+  }
 
   let submitted = false;
   let rejected = false;
@@ -28,6 +37,15 @@ test('Scenario B: Supervisor rejects a half day of Annual leave', async ({ page,
       submitted = true;
       await leave.requestLeave(day, reason, day.period);
       await expect(leave.row(reason)).toContainText('Pending');
+    });
+
+    // By design (row 6): HR Admin and Owner are not notified while the Supervisor is the approver. An Owner notification is BUG-002.
+    await asUser(USERS.hrAdmin, 'is not notified', async () => {
+      await notifications.expectNoNew(USERS.hrAdmin.name, before[USERS.hrAdmin.name]);
+    });
+    await asUser(USERS.owner, 'is not notified', async () => {
+      const items = await notifications.watchNew(USERS.owner.name, before[USERS.owner.name]);
+      knownBugIfPresent('BUG-002', items.some((t) => t.includes(ymd)), 'Owner notified while the Supervisor is the approver (B)');
     });
 
     await asUser(USERS.supervisor, 'rejects the request', async () => {

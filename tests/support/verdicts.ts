@@ -17,3 +17,13 @@ export function openQuestion(text: string): void {
   test.info().annotations.push({ type: 'OPEN QUESTION', description: text });
   console.log(`OPEN QUESTION: ${text}`);
 }
+
+/**
+ * A known bug seen in other scenarios, checked where it has never shown (Owner in A and B for BUG-002):
+ * present = annotate and stay green; absent = the requirement holds. "Appears fixed" is judged only where the bug reproduces (knownBug).
+ */
+export function knownBugIfPresent(id: string, present: boolean, what: string): void {
+  if (!present) return;
+  test.info().annotations.push({ type: id, description: `present: ${what}` });
+  console.log(`${id} present: ${what}`);
+}

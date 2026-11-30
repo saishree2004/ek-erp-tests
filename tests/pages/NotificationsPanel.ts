@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-/** One notification as "Title | text", without the relative time ("a few seconds ago"), which changes between reads. */
+/** One notification as "Title | text" (the relative time is left out, it changes between reads). */
 export type Notification = string;
 
 /**
@@ -17,37 +17,68 @@ export function newSince(before: readonly Notification[], now: readonly Notifica
   }
   throw new Error(
     `Cannot line up the notifications with the baseline (${now.length} now, ${before.length} before): ` +
-      'more new items than the panel shows, or the list changed. Check the bell by hand.',
+      'an older notification was deleted or changed. Check /notifications by hand.',
   );
 }
 
-const TIME = /^(a few seconds|a minute|an hour|a day|a month|a year|\d+ \w+) ago$|^just now$/i;
 const LEAVE = /leave/i;
 
-/** The bell's panel. Read only: no badge counts, and "Mark all read" is never clicked. */
+/**
+ * The full notifications list (/notifications, opened from the bell's "View all notifications"), every page.
+ * The bell panel holds only the latest 10 (probe 30 Nov 2026), so a baseline read there could overflow; this list cannot.
+ * Read only: never clicks "Mark all read", "Mark read", "Delete" or an item. Returns to the page it started on.
+ */
 export class NotificationsPanel {
   constructor(private readonly page: Page) {}
 
-  private get panel() {
-    // antd Dropdown overlay with no ARIA roles; the open one holds the bold "Notifications" header.
-    return this.page
-      .locator('.ant-dropdown:not(.ant-dropdown-hidden)')
-      .filter({ has: this.page.getByText('Notifications', { exact: true }) })
-      .first();
+  /** "Title | text" for each item on the current list page, read in one DOM pass so a re-render cannot split it. */
+  private async pageItems(): Promise<Notification[]> {
+    const items = await this.page.locator('.ant-list-item').evaluateAll((els) =>
+      els.map((el) => {
+        const title = el.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')?.textContent?.trim() ?? '';
+        const lines = (el as HTMLElement).innerText.split('\n').map((t) => t.trim()).filter(Boolean);
+        return title ? `${title} | ${lines[lines.indexOf(title) + 1] ?? ''}` : '';
+      }),
+    );
+    if (items.includes('')) throw new Error('A notification without a title heading: the list layout changed. Check /notifications by hand.');
+    return items;
   }
 
-  /** Opens the panel, reads every item, closes it. */
+  /** Reads every item on every page, newest first, and checks the count against "N total notifications". */
   async read(): Promise<Notification[]> {
-    await this.page.getByRole('button', { name: 'bell', exact: true }).click();
-    await expect(this.panel).toBeVisible();
-    const items = this.panel.locator('div.cursor-pointer').filter({ hasNotText: /mark all read|view all/i });
-    await items.first().waitFor({ timeout: 5_000 }).catch(() => {});
-    const texts = (await items.allInnerTexts()).map((t) =>
-      t.split('\n').map((s) => s.trim()).filter((s) => s && !TIME.test(s)).join(' | '),
-    );
-    await this.page.keyboard.press('Escape');
-    await expect(this.panel).toBeHidden();
-    return texts;
+    const back = this.page.url();
+    await this.page.goto('/notifications');
+    // Positive anchor: the total line with no spinner, on 3 polls in a row. While loading the page shows "0 total notifications"
+    // under a spinner (probe 30 Nov 2026), so the line alone proves nothing. A timeout fails; it never reads as "no notifications".
+    const totalLine = this.page.getByText(/^\d+ total notifications?$/);
+    const spinner = this.page.locator('.ant-spin-spinning');
+    let streak = 0;
+    await expect
+      .poll(async () => (streak = (await totalLine.isVisible()) && (await spinner.count()) === 0 ? streak + 1 : 0), {
+        message: 'Notifications page loaded ("N total notifications", no spinner)',
+        intervals: [500],
+        timeout: 20_000,
+      })
+      .toBeGreaterThanOrEqual(3);
+    const total = Number((await totalLine.innerText()).match(/\d+/)![0]);
+    const all: Notification[] = [];
+    if (total > 0) {
+      await expect(this.page.locator('.ant-list-item').first(), 'first notification rendered').toBeVisible();
+      const active = this.page.locator('.ant-pagination-item-active');
+      for (;;) {
+        const texts = await this.pageItems();
+        all.push(...texts);
+        const next = this.page.locator('.ant-pagination-next:not(.ant-pagination-disabled)');
+        if ((await next.count()) === 0) break;
+        const n = Number(await active.getAttribute('title'));
+        await next.click();
+        await expect(active).toHaveAttribute('title', String(n + 1));
+        await expect.poll(async () => (await this.pageItems()).join('\n'), { message: `notifications page ${n + 1} loaded` }).not.toBe(texts.join('\n'));
+      }
+    }
+    expect(all.length, `read every notification (page says ${total} total)`).toBe(total);
+    if (back.startsWith('http')) await this.page.goto(back);
+    return all;
   }
 
   /** The baseline, taken before the submit. */
@@ -66,7 +97,7 @@ export class NotificationsPanel {
     console.log(`${who}: ${items.length} new notification(s)${items.map((t, i) => `\n  ${i + 1}. ${t}`).join('')}`);
   }
 
-  /** A new item with this exact title (and the date, when given) must arrive within 15 s. Returns the new items. */
+  /** A new item with this exact title (and the date, when given) must arrive within 20 s. Returns the new items. */
   async expectNew(who: string, before: readonly Notification[], title: string, ymd?: string): Promise<Notification[]> {
     const match = (t: Notification) => t.split(' | ')[0] === title && (!ymd || t.includes(ymd));
     let items: Notification[] = [];
@@ -74,15 +105,15 @@ export class NotificationsPanel {
       .poll(async () => (items = await this.newItems(before)).some(match), {
         message: `${who}: a new "${title}"${ymd ? ` for ${ymd}` : ''} notification`,
         intervals: [2_000],
-        timeout: 15_000,
+        timeout: 20_000,
       })
       .toBe(true)
       .finally(() => NotificationsPanel.print(who, items));
     return items;
   }
 
-  /** No new leave notification on 3 reads, 1.5 s apart (absence needs a wait, FLOW.md > Test rules). Returns the new items. */
-  async expectNoNew(who: string, before: readonly Notification[]): Promise<Notification[]> {
+  /** New leave items after 3 reads, 1.5 s apart (absence needs a wait, FLOW.md > Test rules); stops early on the first one. */
+  async watchNew(who: string, before: readonly Notification[]): Promise<Notification[]> {
     let items: Notification[] = [];
     for (let i = 0; i < 3; i++) {
       if (i) await this.page.waitForTimeout(1_500);
@@ -90,7 +121,13 @@ export class NotificationsPanel {
       if (items.some((t) => LEAVE.test(t))) break;
     }
     NotificationsPanel.print(who, items);
-    expect(items.filter((t) => LEAVE.test(t)), `${who}: new leave notifications`).toEqual([]);
+    return items.filter((t) => LEAVE.test(t));
+  }
+
+  /** No new leave notification (watchNew). Returns the new items. */
+  async expectNoNew(who: string, before: readonly Notification[]): Promise<Notification[]> {
+    const items = await this.watchNew(who, before);
+    expect(items, `${who}: new leave notifications`).toEqual([]);
     return items;
   }
 }
