@@ -336,7 +336,10 @@ async function removeMembership(page: Page): Promise<void> {
 async function addMembership(page: Page, role: TestRole, staff: boolean): Promise<void> {
   const row = await platformUserRow(page);
   await row.getByRole('button').last().click(); // the three-dot menu is the last button in the row
-  await page.getByRole('menuitem', { name: 'Add to Tenant', exact: true }).click();
+  // The icon adds its own word to the accessible name, so match the text. Sidebar links are menuitems too; none reads this.
+  const add = page.getByRole('menuitem').filter({ hasText: /^\s*Add to Tenant\s*$/ });
+  await expect(add, 'one "Add to Tenant" menu item').toHaveCount(1);
+  await add.click();
   const dialog = page.getByRole('dialog').filter({ hasText: `Assign ${PLATFORM_NAME} to Tenant` });
   await expect(dialog).toBeVisible();
   try {
@@ -361,7 +364,8 @@ async function addMembership(page: Page, role: TestRole, staff: boolean): Promis
 /** Opens the select, types `text`, clicks the one option whose text is exactly `text`, and checks the field shows it. */
 async function pickExact(page: Page, select: Locator, id: string, text: string): Promise<void> {
   await select.locator(`input#${id}`).click();
-  await select.locator(`input#${id}`).fill(text);
+  const input = select.locator(`input#${id}`);
+  if (await input.isEditable()) await input.fill(text); // Tenant is searchable, Role is a plain list (readonly input)
   const options = openSelectList(page).locator('.ant-select-item-option').filter({ hasText: new RegExp(`^\\s*${text}\\s*$`) });
   await expect(options, `exactly one "${text}" option`).toHaveCount(1);
   await options.click();
