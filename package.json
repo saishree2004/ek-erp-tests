@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test:leave": "playwright test --project=leave-flow",
+    "test:leave": "ALLOW_LEAVE_RUN=1 playwright test --project=leave-flow",
     "test:leave:restore": "playwright test --project=leave-restore",
     "test:leave:plan": "playwright test --project=leave-plan",
     "test:leave:only": "node scripts/leave-only.mjs",

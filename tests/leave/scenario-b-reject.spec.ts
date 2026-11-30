@@ -6,6 +6,9 @@ import { NotificationsPanel, type Notification } from '../pages/NotificationsPan
 import { dayKey, USERS, uniqueReason } from '../support/testData';
 import { planSlot } from '../support/slots';
 import { knownBugIfPresent } from '../support/verdicts';
+import { LEAVE_RUN_OFF } from '../support/verdicts';
+
+test.skip(process.env.ALLOW_LEAVE_RUN !== '1', LEAVE_RUN_OFF);
 
 test.beforeAll(async ({ browser }) => applyOrgStateIn(browser, BASELINE));
 

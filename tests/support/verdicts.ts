@@ -27,3 +27,6 @@ export function knownBugIfPresent(id: string, present: boolean, what: string): v
   test.info().annotations.push({ type: id, description: `present: ${what}` });
   console.log(`${id} present: ${what}`);
 }
+
+/** Leave-flow specs and leave-baseline skip with this unless ALLOW_LEAVE_RUN=1, so a VS Code click or "Run all" never creates leave. */
+export const LEAVE_RUN_OFF = 'Leave flow is off (it creates and approves real leave): set ALLOW_LEAVE_RUN=1 or use npm run test:leave / test:leave:only';

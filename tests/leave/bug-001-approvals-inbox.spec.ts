@@ -5,6 +5,9 @@ import { LeavePage } from '../pages/LeavePage';
 import { applyOrgStateIn, BASELINE } from '../setup/flowState';
 import { USERS, uniqueReason } from '../support/testData';
 import { planSlot } from '../support/slots';
+import { LEAVE_RUN_OFF } from '../support/verdicts';
+
+test.skip(process.env.ALLOW_LEAVE_RUN !== '1', LEAVE_RUN_OFF);
 
 // Known bug BUG-001 (FLOW.md > Known issues; bug report doc "EK ERP leave approval - bug reports"):
 // Supervisor's Approvals Inbox is empty although the request is pending. Runs first in leave-flow, at baseline.

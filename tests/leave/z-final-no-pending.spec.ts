@@ -2,6 +2,9 @@ import { test, expect } from '../fixtures';
 import { LeavePage } from '../pages/LeavePage';
 import { USERS } from '../support/testData';
 import { planBalance } from '../support/slots';
+import { LEAVE_RUN_OFF } from '../support/verdicts';
+
+test.skip(process.env.ALLOW_LEAVE_RUN !== '1', LEAVE_RUN_OFF);
 
 // Last step of the leave flow (file name sorts last): no request this run created may still be Pending, and the balance
 // must equal the plan's start balance minus 0.5 per half day this run actually got approved.

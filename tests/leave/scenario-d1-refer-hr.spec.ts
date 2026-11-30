@@ -6,6 +6,9 @@ import { NotificationsPanel, type Notification } from '../pages/NotificationsPan
 import { dayKey, USERS, uniqueReason } from '../support/testData';
 import { planSlot } from '../support/slots';
 import { knownBug, openQuestion } from '../support/verdicts';
+import { LEAVE_RUN_OFF } from '../support/verdicts';
+
+test.skip(process.env.ALLOW_LEAVE_RUN !== '1', LEAVE_RUN_OFF);
 
 // Setup (beforeAll, also when run alone): Approval Flow's contract has NO manager, so Head is the approver and refers the request to HR.
 test.beforeAll(async ({ browser }) => applyOrgStateIn(browser, NO_MANAGER));
