@@ -53,7 +53,7 @@ test('Scenario D1: Head refers to HR, HR Admin approves a half day of Annual lea
       await leave.referToHr(reason);
       // Confirmed rule: after "Refer to HR" the Head sees "Pending With HR" with no Approve, Reject or Refer to HR.
       const buttons = await leave.expectSees(reason, 'Head (after referral)', 'Team Requests', []);
-      await expect(leave.row(reason)).toContainText('Pending With HR');
+      await expect(leave.row(reason)).toContainText(/Pending\s*With HR/); // "With HR" sits in its own element, so the text runs together
       const actions = buttons.filter((b) => ['Approve', 'Reject', 'Refer to HR'].includes(b));
       expect(actions, 'Head still has actions after referring to HR').toEqual([]);
     });
