@@ -225,4 +225,6 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 - Dates used by the proof runs (27 Nov 2026), all AM: Dec 17 (A approved), Dec 20 (B rejected), Dec 21 (C cancelled by cleanup), Dec 22 (D1 approved), Dec 23 (D2 approved); Dec 25 (A), 28 (B rejected), 29 (C), 30 (D1), 31 (D2); Jan 3 (A), 5 (B rejected), 6 (C), 8 (D2).
 - Full run 27 Nov 2026 (leave-plan slots): Dec 1 AM (BUG-001, cancelled), Dec 1 PM (A approved), Dec 2 AM (B rejected), Dec 2 PM (C, failed before submit: dropped Leave Type click), Dec 3 PM (D1 approved), Dec 4 AM (D2 approved), E skipped (Test is hr_admin). Balance 15.7 -> 14.2.
 - C alone 27 Nov 2026 (after the choose() retry fix): Dec 4 PM (C approved by Head), no dropdown retries printed. Balance 14.2 -> 13.7. Restored: Manager = Supervisor, Engineering head = Head, Test role = hr_admin.
+- Dropdown probe (read only, commit fff1575) ran Fri 27 Nov 2026: 40 picks, 0 retries.
+- Cost of a full run: 2.0 days while E is skipped (Test is hr_admin), 2.5 with E.
 - Session: Exit from "Login as user" rotates the superadmin refresh token. Impersonation.exit saves the session back to .auth/superadmin.json, or every later browser context in the same run lands on /auth/login at Exit.
