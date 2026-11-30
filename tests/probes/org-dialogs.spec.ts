@@ -5,7 +5,7 @@ import { ALLOWED_TENANT, assertActiveTenant } from '../setup/orgSetup';
 
 // Read only: as Owner, opens the Edit Contract and Edit Engineering dialogs, prints what is in them, and closes
 // them with Cancel or X. Never clicks OK, Save, Update or any option. Also prints where the tenant name shows.
-// Run by path only: npx playwright test tests/probes/org-dialogs.spec.ts --project=chromium
+// Run by path only: npm run probe:org-dialogs
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 

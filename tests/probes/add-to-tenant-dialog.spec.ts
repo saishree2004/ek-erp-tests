@@ -3,7 +3,7 @@ import { USERS } from '../support/testData';
 
 // Read only: on Platform > Users, prints Test's row controls, opens "Add to Tenant" and prints every field,
 // the select values and the "Counts as staff" switch, then closes with the dialog's x. Never clicks OK, never the chip x.
-// Run by path only: npx playwright test tests/probes/add-to-tenant-dialog.spec.ts --project=chromium
+// Run by path only: npm run probe:add-to-tenant-dialog
 test('Probe: Add to Tenant dialog for Test (read only, closes without OK)', async ({ page }) => {
   const email = USERS.hrAdmin.email;
   await page.goto('/platform/users');

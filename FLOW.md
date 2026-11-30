@@ -245,6 +245,12 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 - Cost of a full run: 2.0 days while E is skipped (Test is hr_admin), 2.5 with E.
 - Session: Exit from "Login as user" rotates the superadmin refresh token. Impersonation.exit saves the session back to .auth/superadmin.json, or every later browser context in the same run lands on /auth/login at Exit.
 
+## Running from VS Code
+- Open the folder from WSL: in a WSL terminal "cd ~/projects/ek-erp-tests && code .", or the WSL extension's "Open Folder in WSL". Opening \\wsl$\... from Windows VS Code runs Windows node against Linux node_modules and browsers and fails. Install "Playwright Test for VSCode" (ms-playwright.playwright) on the WSL side.
+- Two configs. playwright.config.ts: projects leave-plan, leave-baseline, leave-flow, leave-restore and chromium (unit checks only). playwright.probes.config.ts: project probes (tests/probes/ only). The extension can show both; pick the config in the Testing sidebar.
+- Tick only what you mean to run. chromium (unit checks) and leave-plan are safe. leave-flow creates and approves leave (0.5 day each, never cancellable once approved), and clicking one scenario runs plan, baseline and restore around it but NOT z-final; for a subset with z-final use "npm run test:leave:only -- D1 D2 E" in the terminal.
+- Never "Run all" on the probes config. Probes run one file at a time: "npm run probe:<name>". date-probe (submits leave), org-setup-live (manager and head) and test-role-live (Test's role) skip unless ALLOW_LIVE_PROBE=1, e.g. "ALLOW_LIVE_PROBE=1 npm run probe:org-setup-live". The standing rule (ask first, state the balance) still applies.
+
 ## Test role swap (setTestRole, 30 Nov 2026)
 - Platform has no role edit. A swap is: chip x "Remove from EK Demo Services" in Test's Platform > Users row, then three-dot menu > "Add to Tenant" > dialog "Assign Test to Tenant" (Tenant select #tenant_id, Role select #role_name with Owner, Admin, HR Admin, Finance, Manager, Employee, switch "Counts as staff" #is_employee, default on, note "Does not add an employee record..."), Cancel / OK. Read-only probes: tests/probes/test-membership.spec.ts, tests/probes/add-to-tenant-dialog.spec.ts.
 - Users & Roles columns: User, Phone, Roles, Type, Since. Type is "Employee" or "No employee record". Test reads hr_admin / Employee; setTestRole only accepts Type "Employee" and re-adds with Counts as staff on.

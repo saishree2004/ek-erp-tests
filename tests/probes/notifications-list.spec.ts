@@ -3,7 +3,7 @@ import { USERS } from '../support/testData';
 
 // Read only: how many items the bell panel holds, whether it scrolls, and what "View all notifications" opens.
 // Clicks the bell and "View all notifications" only. Never clicks "Mark all read" or an item.
-// Run by path only: npx playwright test tests/probes/notifications-list.spec.ts --project=chromium
+// Run by path only: npm run probe:notifications-list
 test('Probe: bell panel size and the full notifications list', async ({ page, asUser }) => {
   await asUser(USERS.owner, 'reads the bell and the full list', async () => {
     await page.goto('/leave');

@@ -5,7 +5,7 @@ import { USERS } from '../support/testData';
 // Read only: opens Request Leave as Approval Flow, picks Leave Type and Half Day Period, never submits.
 // The dialog is closed by reloading /leave, not Cancel: Cancel opens a "Discard your changes?" confirm, and nothing in it is clicked.
 // Each round reloads /leave first, so the picks race the My Requests table loading behind the dialog (the C failure, 27 Nov).
-// Run by path only: npx playwright test tests/probes/dropdown-probe.spec.ts --project=chromium
+// Run by path only: npm run probe:dropdown-probe
 
 const ROUNDS = 20;
 

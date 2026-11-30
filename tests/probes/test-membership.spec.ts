@@ -4,7 +4,7 @@ import { ALLOWED_TENANT, ALLOWED_TENANT_SLUG } from '../setup/orgSetup';
 
 // Read only: prints every column of Test's row on Platform > Tenants > EK Demo Services > Users & Roles,
 // to find the role and "Counts as staff". Only links and the tab are clicked.
-// Run by path only: npx playwright test tests/probes/test-membership.spec.ts --project=chromium
+// Run by path only: npm run probe:test-membership
 test('Probe: Test membership in EK Demo Services (read only)', async ({ page }) => {
   await page.goto('/platform/tenants');
   const tenantRow = page.getByRole('row').filter({ hasText: ALLOWED_TENANT_SLUG });

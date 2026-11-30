@@ -2,8 +2,11 @@ import { test } from '../fixtures';
 import { LeavePage } from '../pages/LeavePage';
 import { USERS, uniqueReason, type LeaveDate } from '../support/testData';
 
+// Writes to the ERP (submits leave and uses Annual balance): runs only with ALLOW_LIVE_PROBE=1.
+test.skip(process.env.ALLOW_LIVE_PROBE !== '1', "Writes to the ERP (submits leave and uses Annual balance). Run: ALLOW_LIVE_PROBE=1 npm run probe:date-probe");
+
 // One-off probes: what dates and half-day pairs does the ERP accept? Every request made here is cancelled.
-// Run by path only: npx playwright test tests/probes/date-probe.spec.ts --project=chromium
+// Run by path only: npm run probe:date-probe
 
 const asLeaveDate = (date: Date): LeaveDate => ({
   date,

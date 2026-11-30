@@ -68,9 +68,9 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
     {
-      /* Everything else (probes, unit checks), run by path. The flow specs belong to leave-flow only. */
+      /* Unit checks. The flow specs belong to leave-flow only; probes live in playwright.probes.config.ts. */
       name: 'chromium',
-      testIgnore: LEAVE_FLOW,
+      testIgnore: [...LEAVE_FLOW, /probes\//],
       use: { ...devices['Desktop Chrome'] },
     },
   ],

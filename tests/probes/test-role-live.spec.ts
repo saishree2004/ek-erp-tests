@@ -3,11 +3,14 @@ import { Impersonation } from '../pages/Impersonation';
 import { USERS } from '../support/testData';
 import { readMembership, setTestRole } from '../setup/orgSetup';
 
+// Writes to the ERP (changes Test's role on Platform): runs only with ALLOW_LIVE_PROBE=1.
+test.skip(process.env.ALLOW_LIVE_PROBE !== '1', "Writes to the ERP (changes Test's role on Platform). Run: ALLOW_LIVE_PROBE=1 npm run probe:test-role-live");
+
 // LIVE, no leave: Test hr_admin -> employee -> hr_admin on Platform, reading Users & Roles back after each step, and
 // checking Test's employee record (HR > Employees, as Owner, read only) is still Active and unchanged after each re-add.
 // On any failure it runs setTestRole('hr_admin') (the restore), except with FORCE_FAIL=after-remove (kill test): then it
 // stops right after the first remove and npm run test:leave:restore must put Test back.
-// Run by path only: npx playwright test tests/probes/test-role-live.spec.ts --project=chromium
+// Run by path only: npm run probe:test-role-live
 
 /** Test's row on HR > Employees as text (Emp ID, Name, Email, Phone, Status, Join Date), read as Owner. */
 async function employeeRow(page: Page): Promise<string> {

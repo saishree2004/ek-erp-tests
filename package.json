@@ -7,7 +7,17 @@
     "test:leave": "playwright test --project=leave-flow",
     "test:leave:restore": "playwright test --project=leave-restore",
     "test:leave:plan": "playwright test --project=leave-plan",
-    "test:leave:only": "node scripts/leave-only.mjs"
+    "test:leave:only": "node scripts/leave-only.mjs",
+    "probe:add-to-tenant-dialog": "playwright test -c playwright.probes.config.ts tests/probes/add-to-tenant-dialog.spec.ts",
+    "probe:date-probe": "playwright test -c playwright.probes.config.ts tests/probes/date-probe.spec.ts",
+    "probe:dropdown-probe": "playwright test -c playwright.probes.config.ts tests/probes/dropdown-probe.spec.ts",
+    "probe:notifications-list": "playwright test -c playwright.probes.config.ts tests/probes/notifications-list.spec.ts",
+    "probe:org-dialogs": "playwright test -c playwright.probes.config.ts tests/probes/org-dialogs.spec.ts",
+    "probe:org-setup-live": "playwright test -c playwright.probes.config.ts tests/probes/org-setup-live.spec.ts",
+    "probe:pending-list": "playwright test -c playwright.probes.config.ts tests/probes/pending-list.spec.ts",
+    "probe:test-membership": "playwright test -c playwright.probes.config.ts tests/probes/test-membership.spec.ts",
+    "probe:test-role-live": "playwright test -c playwright.probes.config.ts tests/probes/test-role-live.spec.ts",
+    "probe:test-role": "playwright test -c playwright.probes.config.ts tests/probes/test-role.spec.ts"
   },
   "keywords": [],
   "author": "",

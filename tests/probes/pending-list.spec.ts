@@ -3,7 +3,7 @@ import { LeavePage } from '../pages/LeavePage';
 import { USERS } from '../support/testData';
 
 // Read only: prints Approval Flow's Pending requests on My Requests and the Annual leave balance. Clicks nothing but page links.
-// Run by path only: npx playwright test tests/probes/pending-list.spec.ts --project=chromium
+// Run by path only: npm run probe:pending-list
 test('Probe: list Approval Flow Pending requests and balance', async ({ page, asUser }) => {
   const leave = new LeavePage(page);
   await asUser(USERS.employee, 'reads My Requests', async () => {
