@@ -73,6 +73,7 @@ test('Scenario E: nobody on the reporting line, Owner approves a half day of Ann
       await leave.search(reason);
       await leave.approve(reason);
       approved = true;
+      await leave.expectDecided(reason, USERS.owner.name); // confirmed rule: no Approve or Reject once decided
     });
 
     await asUser(USERS.employee, 'sees the request approved', async () => {

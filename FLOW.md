@@ -84,6 +84,7 @@ After "Refer to HR", the HR Admin gets "Leave Request Referred to HR".
 Confirmed requirements (lead, 30 Nov 2026; hard assertions in the specs):
 - R1. A Supervisor who is not the employee's manager cannot see the request (Team Requests: no row, or no tab) and is not notified. Checked in C, D2 and E; the Head off the reporting line is held to the same rule in D2 and E.
 - R2. After "Refer to HR", the Head sees "Pending With HR" with no Approve, Reject or Refer to HR buttons. Checked in D1.
+- R3. While a request is Pending, the Owner sees it on All Requests with Approve and Reject (checked in A). Once anyone has approved or rejected it, the Owner and HR Admin still see the row on All Requests but with no Approve or Reject (expectDecided: Owner in A, B, C, D1, D2, E; HR Admin in A, B, C, D1, D2).
 
 | Scenario | Responsible approver | Also sees it | Must NOT see it |
 |---|---|---|---|

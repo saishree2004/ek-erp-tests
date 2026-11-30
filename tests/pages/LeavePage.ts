@@ -240,6 +240,14 @@ export class LeavePage {
     return shown;
   }
 
+  /** Confirmed rule: once approved or rejected, the row still shows on the tab with no Approve or Reject. Returns its buttons. */
+  async expectDecided(reason: string, who: string, tabName: 'Team Requests' | 'All Requests' = 'All Requests'): Promise<string[]> {
+    const shown = await this.expectSees(reason, who, tabName, []);
+    const left = shown.filter((b) => b === 'Approve' || b === 'Reject');
+    expect(left, `${who}: ${tabName}: Approve/Reject still shown after the decision`).toEqual([]);
+    return shown;
+  }
+
   /**
    * Must not see: the tab is missing for this user, or searching the reason shows no row (expectNoRow).
    * The tab set is read only after a positive anchor: the tab list shows a tab and the default tab's table has loaded.

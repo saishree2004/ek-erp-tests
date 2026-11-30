@@ -72,12 +72,13 @@ test('Scenario D1: Head refers to HR, HR Admin approves a half day of Annual lea
       await leave.search(reason);
       await leave.approve(reason);
       approved = true;
+      await leave.expectDecided(reason, USERS.hrAdmin.name); // confirmed rule: no Approve or Reject once decided
     });
 
-    // The Owner never clicks Approve, Reject or Cancel leave.
-    await asUser(USERS.owner, 'looks at the request and the bell', async () => {
-      const buttons = await leave.peek(reason, USERS.owner.name, 'All Requests');
-      if (buttons?.includes('Cancel leave')) openQuestion('Owner sees "Cancel leave" on the approved request (D1). May an admin cancel approved leave?');
+    // The Owner never clicks Approve, Reject or Cancel leave. Confirmed rule: no Approve or Reject once decided.
+    await asUser(USERS.owner, 'sees the decided request and the bell', async () => {
+      const buttons = await leave.expectDecided(reason, USERS.owner.name);
+      if (buttons.includes('Cancel leave')) openQuestion('Owner sees "Cancel leave" on the approved request (D1). May an admin cancel approved leave?');
       const items = await notifications.newItems(before[USERS.owner.name]);
       console.log(`${USERS.owner.name}: new notifications: ${items.join(' || ') || '(none)'}`);
       knownBug('BUG-002', items.some((t) => /leave/i.test(t) && t.includes(ymd)), 'Owner notified about the request while HR Admin is the approver (D1)');

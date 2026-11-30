@@ -57,6 +57,13 @@ test('Scenario B: Supervisor rejects a half day of Annual leave', async ({ page,
       rejected = true;
     });
 
+    // Confirmed rule: once decided, the Owner and HR Admin see the row on All Requests with no Approve or Reject.
+    for (const user of [USERS.owner, USERS.hrAdmin]) {
+      await asUser(user, 'sees the decided request without Approve or Reject', async () => {
+        await leave.expectDecided(reason, user.name);
+      });
+    }
+
     await asUser(USERS.employee, 'sees the request rejected', async () => {
       await leave.goto();
       // "by Supervisor" sits on its own line, so the text may run together.
