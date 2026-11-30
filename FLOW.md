@@ -77,7 +77,7 @@ Any approver with "Refer to HR" can also hand the decision to HR (Scenario D1).
 
 ## Visibility rule
 A leave request goes to the current responsible approver, who gets the "New Leave Request" notification.
-By design, the Admin/Owner and the HR Admin see every request under All Requests, with Approve and Reject while it is pending, and are not meant to get a notification while someone else is on the reporting line. In D1 and D2 the Owner was notified anyway (BUG-002, see Known issues).
+By design, the Admin/Owner and the HR Admin see every request under All Requests (whether HR Admin may act while someone else is the approver is an OPEN QUESTION, see Still open) and are not meant to get a notification while someone else is on the reporting line. In D1 and D2 the Owner was notified anyway (BUG-002, see Known issues).
 By design, the Department Head sees their department's (Engineering's) requests in Team Requests, with Approve, Reject and Refer to HR. A user who heads no department and manages nobody has no Team Requests tab.
 After "Refer to HR", the HR Admin gets "Leave Request Referred to HR".
 
@@ -177,7 +177,7 @@ Automated run of Scenario E (26 Nov 2026, passed): with no manager on the contra
 - Must not see: before asserting a row is absent, the table must show its Status header and no loading spinner on 3 polls in a row; then the row must stay absent for 3 s. A missing tab counts as "cannot see" only after the default tab's table has loaded. Any timeout fails the test.
 - Hard assertion: a confirmed requirement. A failure is a requirement mismatch.
 - Known bug (knownBug in tests/support/verdicts.ts): a soft check tagged with the bug ID. While the bug is present it passes and adds a "BUG-00x still present" annotation. When the bug is gone it fails with "BUG-00x appears fixed", so the check and Known issues get updated.
-- Known bug where it has never shown (knownBugIfPresent): the Owner in A and B. If the Owner is notified, the test annotates BUG-002 and stays green; if not, the requirement holds. "Appears fixed" is judged only in D1 and D2, where BUG-002 reproduces.
+- Owner in A and B: a hard "not notified" check, like C. The Owner has never been notified while the Supervisor is the approver, so a notification there fails the test (it would be BUG-002 spreading).
 - OPEN QUESTION (openQuestion in tests/support/verdicts.ts): print and annotate only, never fails. Waits for the lead's answer.
 
 ## Scenarios (build and stabilise in this order)
@@ -194,6 +194,7 @@ E. No manager, no Engineering head, Test without HR Admin role -> Admin/Owner ap
 - The error text shown when a request overlaps an Approved one.
 - OPEN QUESTION: Owner sees "Cancel leave" on an Approved request (D1, D2). Is an admin allowed to cancel approved leave? Asking the lead. Tests never click it.
 - OPEN QUESTION: in A, the Head sees Approve, Reject and Refer to HR on Team Requests while the Supervisor is the approver. May the Head act on it?
+- OPEN QUESTION: in A, HR Admin sees Approve and Reject on All Requests while the Supervisor is the approver. May HR Admin act on it? Seeing the row stays a hard check.
 - OPEN QUESTION: in D1 and D2, HR Admin does not see the request on Team Requests, only on All Requests. Intended?
 - OPEN QUESTION: in the Nov 27 runs the ERP accepted and approved leave on Dec 25 (Christmas, a Nepal public holiday) and charged 0.5 days. Is the holiday calendar missing it, or does leave not check holidays?
 - Can the employee cancel a "Pending With HR" request? Cleanup prints the row when it is not plain "Pending", so a left request shows in the output.

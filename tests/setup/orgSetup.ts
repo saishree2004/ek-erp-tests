@@ -83,24 +83,29 @@ async function cancelDialog(dialog: Locator): Promise<void> {
  * Stops without picking if that is not exactly one option, so a non-test person is never chosen.
  */
 async function pickInSelect(page: Page, select: Locator, id: string, want: TestUser | null): Promise<void> {
-  if (want === null) {
-    await select.hover();
-    await select.locator('.ant-select-clear').click();
-  } else {
-    await select.locator(`input#${id}`).click();
-    await select.locator(`input#${id}`).fill(want.name);
-    const options = page.locator('.ant-select-dropdown:visible .ant-select-item-option');
-    await options.first().waitFor();
-    const byEmail = options.filter({ hasText: want.email });
-    const pick = (await byEmail.count()) > 0 ? byEmail : options.filter({ hasText: new RegExp(`^\\s*${want.name}\\s*$`) });
-    const n = await pick.count();
-    if (n !== 1) throw new Error(`Expected exactly one option for ${want.name} <${want.email}>, found ${n}; nothing picked`);
-    await pick.click();
-    await closeSelectList(page, want.name);
+  // One retry: on 30 Nov the restore's pick left the field empty once, and the same pick worked on the next run.
+  for (let attempt = 1; ; attempt++) {
+    if (want === null) {
+      await select.hover();
+      await select.locator('.ant-select-clear').click();
+    } else {
+      await select.locator(`input#${id}`).click();
+      await select.locator(`input#${id}`).fill(want.name);
+      const options = page.locator('.ant-select-dropdown:visible .ant-select-item-option');
+      await options.first().waitFor();
+      const byEmail = options.filter({ hasText: want.email });
+      const pick = (await byEmail.count()) > 0 ? byEmail : options.filter({ hasText: new RegExp(`^\\s*${want.name}\\s*$`) });
+      const n = await pick.count();
+      if (n !== 1) throw new Error(`Expected exactly one option for ${want.name} <${want.email}>, found ${n}; nothing picked`);
+      await pick.click();
+      await closeSelectList(page, want.name);
+    }
+    const shown = await readSelect(select);
+    if (matches(shown, want)) return;
+    const what = `Field shows ${JSON.stringify(shown)} after picking ${want ? want.name : 'none'}`;
+    if (attempt >= 2) throw new Error(`${what} (2 tries); nothing saved`);
+    console.log(`${what}; trying once more`);
   }
-  const shown = await readSelect(select);
-  const ok = want === null ? shown === null : shown !== null && (shown.includes(want.email) || shown === want.name);
-  if (!ok) throw new Error(`Field shows ${JSON.stringify(shown)} after picking ${want ? want.name : 'none'}; nothing saved`);
 }
 
 const matches = (shown: string | null, want: TestUser | null) =>

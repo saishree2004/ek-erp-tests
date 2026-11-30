@@ -5,7 +5,6 @@ import { LeavePage } from '../pages/LeavePage';
 import { NotificationsPanel, type Notification } from '../pages/NotificationsPanel';
 import { dayKey, USERS, uniqueReason } from '../support/testData';
 import { planSlot } from '../support/slots';
-import { knownBugIfPresent } from '../support/verdicts';
 import { LEAVE_RUN_OFF } from '../support/verdicts';
 
 test.skip(process.env.ALLOW_LEAVE_RUN !== '1', LEAVE_RUN_OFF);
@@ -42,13 +41,12 @@ test('Scenario B: Supervisor rejects a half day of Annual leave', async ({ page,
       await expect(leave.row(reason)).toContainText('Pending');
     });
 
-    // By design (row 6): HR Admin and Owner are not notified while the Supervisor is the approver. An Owner notification is BUG-002.
+    // By design (row 6): HR Admin and Owner are not notified while the Supervisor is the approver. A notification fails the test.
     await asUser(USERS.hrAdmin, 'is not notified', async () => {
       await notifications.expectNoNew(USERS.hrAdmin.name, before[USERS.hrAdmin.name]);
     });
     await asUser(USERS.owner, 'is not notified', async () => {
-      const items = await notifications.watchNew(USERS.owner.name, before[USERS.owner.name]);
-      knownBugIfPresent('BUG-002', items.some((t) => t.includes(ymd)), 'Owner notified while the Supervisor is the approver (B)');
+      await notifications.expectNoNew(USERS.owner.name, before[USERS.owner.name]);
     });
 
     await asUser(USERS.supervisor, 'rejects the request', async () => {
